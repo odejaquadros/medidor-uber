@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self' https://fipe.parallelum.com.br; img-src 'self' data: blob:; object-src 'none'; base-uri 'none'; form-action 'none'">
+<title>Medidor de lucro</title>
+<meta name="description" content="Veja quanto sobra de verdade para quem dirige por aplicativo.">
+<meta name="theme-color" content="#0b3b9c">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icones/icone-192.png">
+<link rel="apple-touch-icon" href="icones/icone-apple-180.png">
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+<nav aria-label="Telas">
+<a href="#carro"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 16v-4l2-5h12l2 5v4zM4 12h16M7 16v2M17 16v2"/></svg>Carro</a>
+<a href="#dia"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>Dia</a>
+<a href="#resultado"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 19v-6M12 19V5M19 19v-9"/></svg>Resultado</a>
+</nav>
+<div id="tela"><noscript>Este app precisa de JavaScript para fazer as contas.</noscript></div>
+<div id="aviso" role="status"></div>
+<dialog id="pergunta" aria-labelledby="pergunta-texto"><p id="pergunta-texto"></p><div class="lado"><button type="button" class="leve" data-r="nao">Cancelar</button><button type="button" class="forte" data-r="sim"></button></div></dialog>
+<script src="js/conta.js"></script>
+<script src="js/categorias-dados.js"></script>
+<script src="js/categorias.js"></script>
+<script src="js/fipe.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>

@@ -4,7 +4,7 @@
   var MOSTRAR_CATEGORIAS = true;
   var PREVIA = !!window.PREVIA; // Prévia sem internet: não consulta a FIPE, não instala e não baixa arquivos.
   var CHAVE = 'medidor-lucro-v1', RASCUNHO = 'medidor-lucro-rascunho';
-  var CORES = ['#10182b', '#e4572e', '#55607a', '#ffc91f', '#8791a8', '#b4bccd', '#7b4fa3', '#1c8c9c'];
+  var CORES = ['#338ced', '#e76624', '#00a888', '#eb6263', '#9887ef', '#0aac23', '#e24d8b', '#7d8796'];
   var TIPOS_GASTO = ['Lavagem', 'Alimentação', 'Pedágio sem reembolso', 'Estacionamento', 'Manutenção', 'Multa', 'Outro gasto'];
   var DESPESAS = { manutencao: 'mes', seguro: 'mes', ipva: 'ano', perda: 'ano', parcela: 'mes' };
   var CAMPOS_DIA = ['uber', 'outros', 'passeUber', 'passe99', 'km1', 'km2', 'horas', 'litros', 'pago'];
@@ -104,6 +104,16 @@
   function igual(c) { return n(c.valor) > 0 ? 'Dá ' + (c.per === 'ano' ? br(n(c.valor) / 12) + ' por mês.' : br(n(c.valor) * 12) + ' por ano.') : ''; }
   function linha(nome, sub, valor) { return '<li><div>' + '<div><strong>' + nome + '</strong></div>' + (sub ? '<div class="nota">' + sub + '</div>' : '') + '</div><b>' + valor + '</b></li>'; }
   function topo(titulo, extra) { return '<header><div>' + '<h1>' + titulo + '</h1>' + (extra || '') + '</div></header>'; }
+  // Traseira de um cupê, desenho próprio do app.
+  var CARRO = '<svg class="carro" viewBox="0 0 400 200" aria-hidden="true"><defs><radialGradient id="neon"><stop offset="0" stop-color="#ffe100" stop-opacity=".75"/><stop offset="1" stop-color="#ffe100" stop-opacity="0"/></radialGradient><radialGradient id="freio"><stop offset="0" stop-color="#ff2a1f" stop-opacity=".7"/><stop offset="1" stop-color="#ff2a1f" stop-opacity="0"/></radialGradient><linearGradient id="lata" x2="0" y2="1"><stop offset="0" stop-color="#4a5564"/><stop offset=".35" stop-color="#272e38"/><stop offset="1" stop-color="#12161b"/></linearGradient></defs>' +
+    '<ellipse cx="200" cy="180" rx="195" ry="20" fill="url(#neon)"/>' +
+    '<path d="M54 140h52v40q0 6-6 6H64q-8 0-9-8zM346 140h-52v40q0 6 6 6h36q8 0 9-8z" fill="#050608"/>' +
+    '<path d="M132 34Q200 24 268 34L304 84H96Z" fill="#1c222a" stroke="#5b6675" stroke-width="2"/><path d="M140 41Q200 32 260 41L286 78H114Z" fill="#0a0d11"/><path d="M150 42L132 76H156L172 39Z" fill="#fff" opacity=".09"/>' +
+    '<path d="M60 92Q72 80 100 79H300Q328 80 340 92L358 116Q364 142 352 164Q348 170 338 170H62Q52 170 48 164Q36 142 42 116Z" fill="url(#lata)" stroke="#5b6675" stroke-width="2"/>' +
+    '<path d="M70 62H330L338 70H62ZM104 70H116L112 82H98ZM296 70H284L288 82H302Z" fill="#39424e"/><path d="M62 70V56L70 58V70ZM338 70V56L330 58V70Z" fill="#4a5564"/>' +
+    '<ellipse cx="98" cy="112" rx="66" ry="28" fill="url(#freio)"/><ellipse cx="302" cy="112" rx="66" ry="28" fill="url(#freio)"/>' +
+    '<path d="M54 104L142 109L136 121L58 120ZM346 104L258 109L264 121L342 120Z" fill="#ff3b30"/><path d="M62 109L130 112L128 116L64 115ZM338 109L270 112L272 116L336 115Z" fill="#ffd0c9"/>' +
+    '<path d="M104 152H296L284 170H116Z" fill="#07090b"/><g fill="#0b0d10" stroke="#9aa5b4" stroke-width="3"><circle cx="86" cy="160" r="8"/><circle cx="314" cy="160" r="8"/></g></svg>';
   function avisar(t, botao, acao) {
     aviso.textContent = '';
     var s = document.createElement('span'); s.textContent = t; aviso.appendChild(s);
@@ -126,7 +136,7 @@
   function telaCarro() {
     var c = dados.carro;
     if (!c) {
-      tela.innerHTML = topo('Quanto sobra de verdade?', '<p>Cadastre o carro, lance seus dias e veja se rodar compensa, já descontando combustível, manutenção, impostos e a perda de valor.</p>') +
+      tela.innerHTML = topo('Quanto sobra de verdade?', CARRO + '<p>Cadastre o carro, lance seus dias e veja se rodar compensa, já descontando combustível, manutenção, impostos e a perda de valor.</p>') +
         '<main class="estreita"><section><a class="botao forte" href="#carro-escolher">Cadastrar meu carro</a><button type="button" data-acao="exemplo">Ver com dados de exemplo</button>' +
         '<p class="nota">Seus dados ficam só neste aparelho. Ninguém mais recebe o que você digita.</p></section>' + instalar() + copia() + '</main>';
       return;
@@ -134,7 +144,7 @@
     var real = Conta.consumoReal(dados.dias), perda = Conta.custoAno(c, 'perda'), ano = function (k) { return Conta.custoAno(c, k); }, est = function (k) { return c.custos[k].est ? 'Estimativa. ' : ''; };
     var extras = c.extras.filter(function (e) { return n(e.valor) > 0; }).map(function (e) { return linha(esc(e.nome || 'Outro custo'), '', br(Conta.anual(e) / 12) + ' por mês'); }).join('');
     var falta = '<span class="nota">Não informado</span>';
-    tela.innerHTML = topo('Meu carro', '<div class="placa"><div>' + esc(c.modelo) + '</div><div class="num">' + esc(apelido(c)) + '</div></div><a class="botao" href="#carro-escolher">Trocar de carro</a>') +
+    tela.innerHTML = topo('Meu carro', CARRO + '<div class="placa"><div>' + esc(c.modelo) + '</div><div class="num">' + esc(apelido(c)) + '</div></div><a class="botao" href="#carro-escolher">Trocar de carro</a>') +
       '<main class="duas">' + faixaExemplo() +
       '<section><h2>Quanto ele perde de valor</h2><div class="lado"><div>' + (perda ? '<div class="num" style="font-size:38px">' + br(perda) + '</div><p class="nota">por ano, ou ' + br(perda / 12) + ' por mês</p>' : '<p>Ainda não informado.</p>') +
       '</div><a class="botao" href="#carro-custos">Ajustar</a></div>' +
@@ -383,11 +393,11 @@
         prejuizo: 'Os custos passaram dos ganhos em ' + br(-r.lucro) + '.', 'sem-dados': 'Lance um dia para ver o resultado ' + periodo + '.' }[v] };
   }
   function cabeca(passo, f, m) {
-    return topo('Resultado', abas(m) + passo + '<div><div class="num" style="font-size:46px">' + f.titulo + '</div><p style="margin-top:6px;font-size:17px">' + f.frase + '</p></div>');
+    return topo('Resultado', abas(m) + passo + '<div><div class="num' + ({ compensou: ' bom', abaixo: ' ruim', prejuizo: ' ruim' }[f.v] || '') + '" style="font-size:54px">' + f.titulo + '</div><p style="margin-top:6px;font-size:17px">' + f.frase + '</p></div>');
   }
   function divisao(r, periodo) {
     var partes = r.itens.slice().sort(function (a, b) { return b.valor - a.valor; }).map(function (i, k) { return { nome: i.nome, valor: i.valor, sub: explicar(i), cor: CORES[k % CORES.length] }; });
-    if (r.lucro > 0) partes.unshift({ nome: 'Sobrou para você', valor: r.lucro, cor: '#0b3b9c', forte: true });
+    if (r.lucro > 0) partes.unshift({ nome: 'Sobrou para você', valor: r.lucro, cor: '#ffe100', forte: true });
     var falta = Conta.faltando(dados.carro), est = Conta.estimados(dados.carro, dados.dias);
     return '<section><h2>' + (r.lucro > 0 ? 'Para onde foram os ' + br(r.entrou) : 'Custos ' + periodo) + '</h2><div class="barra" aria-hidden="true">' + partes.map(function (p) { return '<div style="flex:' + p.valor.toFixed(2) + ' 1 0;background:' + p.cor + '"></div>'; }).join('') + '</div><ul class="linhas">' +
       partes.map(function (p) { return '<li><span class="cor" style="background:' + p.cor + '"></span><span class="nome">' + (p.forte ? '<strong>' : '') + esc(p.nome) + (p.forte ? '</strong>' : '') + (p.sub || '') + '</span><b>' + br(p.valor, 2) + '</b></li>'; }).join('') + '</ul>' +
@@ -399,16 +409,24 @@
     var min = n(dados.carro.metaDia), max = n(dados.carro.metaDiaMax), link = '<a class="botao" href="#carro-custos" data-meta>' + (min > 0 ? 'Mudar a meta' : 'Definir a meta') + '</a>';
     if (r.porDia === null) return '';
     if (!(min > 0)) return '<section><h2>' + titulo + '</h2><p>Defina uma meta para ver o velocímetro.</p>' + link + '</section>';
-    var topo = Math.ceil((max || min * 1.5) * 1.4 / 10) * 10, f = Conta.faixa(r.porDia, min, max);
-    var ponto = function (v, raio) { var a = Math.PI * (1 - Math.min(1, Math.max(0, v / topo))); return [(150 + raio * Math.cos(a)).toFixed(1), (150 - raio * Math.sin(a)).toFixed(1)]; };
-    var arco = function (de, ate, cor) { return '<path d="M' + ponto(de, 104) + ' A104 104 0 0 1 ' + ponto(ate, 104) + '" fill="none" stroke="' + cor + '" stroke-width="26"/>'; };
-    var marca = function (v) { var p = ponto(v, 128); return '<text x="' + p[0] + '" y="' + p[1] + '" text-anchor="' + (v / topo < 0.45 ? 'end' : v / topo > 0.55 ? 'start' : 'middle') + '">' + br(v) + '</text>'; };
-    var folga = topo * 0.006, a = ponto(r.porDia, 88);
+    // O mostrador dá 270 graus, de baixo à esquerda até baixo à direita.
+    var alcance = (max || min * 1.5) * 1.35, passo = [10, 20, 25, 50, 100, 200, 250, 500, 1000, 2000, 5000].filter(function (p) { return alcance / p <= 8; })[0] || alcance / 5;
+    var topo = Math.ceil(alcance / passo) * passo, f = Conta.faixa(r.porDia, min, max), fracao = function (v) { return Math.min(1, Math.max(0, v / topo)); };
+    var ponto = function (v, raio) { var a = (225 - 270 * fracao(v)) * Math.PI / 180; return (150 + raio * Math.cos(a)).toFixed(1) + ' ' + (140 - raio * Math.sin(a)).toFixed(1); };
+    var arco = function (de, ate, cor) { return '<path d="M' + ponto(de, 122) + ' A122 122 0 ' + ((ate - de) / topo > 2 / 3 ? 1 : 0) + ' 1 ' + ponto(ate, 122) + '" fill="none" stroke="' + cor + '" stroke-width="14"/>'; };
+    var folga = topo * 0.005, riscos = '', numeros = '';
+    for (var i = 0; i <= topo / passo * 5; i++) {
+      var v = i * passo / 5, grande = i % 5 === 0;
+      riscos += '<path d="M' + ponto(v, 110) + ' L' + ponto(v, grande ? 96 : 104) + '" stroke="' + (grande ? '#f4f6f8' : '#6f7a89') + '" stroke-width="' + (grande ? 3 : 1.5) + '"/>';
+      if (grande) { var p = ponto(v, 78).split(' '); numeros += '<text x="' + p[0] + '" y="' + (Number(p[1]) + 5).toFixed(1) + '">' + num(v) + '</text>'; }
+    }
     var texto = { abaixo: ['▼ Abaixo da meta', 'ruim'], dentro: ['✓ Dentro da meta', 'bom'], acima: ['▲ Acima da meta', 'bom'] }[f];
-    return '<section class="velocimetro"><h2>' + titulo + '</h2><svg viewBox="0 0 300 166" aria-hidden="true">' + arco(0, min - folga, '#d0312d') +
-      (max ? arco(min + folga, max - folga, '#17803d') + arco(max + folga, topo, '#8fcfa5') : arco(min + folga, topo, '#17803d')) + marca(min) + (max ? marca(max) : '') +
-      '<line x1="150" y1="150" x2="' + a[0] + '" y2="' + a[1] + '" stroke="#10182b" stroke-width="6" stroke-linecap="round"/><circle cx="150" cy="150" r="11" fill="#10182b"/></svg>' +
-      '<div class="num">' + br(r.porDia) + '</div><strong class="' + texto[1] + '">' + texto[0] + '</strong>' + link + '</section>';
+    return '<section class="velocimetro"><h2>' + titulo + '</h2><svg viewBox="0 0 300 278" role="img" aria-label="' + br(r.porDia) + '">' +
+      '<circle cx="150" cy="140" r="134" fill="#161a20" stroke="#2d343e" stroke-width="2"/>' + arco(0, min - folga, '#e5352b') +
+      (max ? arco(min + folga, max - folga, '#1fc95b') + arco(max + folga, topo, '#8df0b0') : arco(min + folga, topo, '#1fc95b')) + riscos + numeros +
+      '<g class="ponteiro" style="--giro:' + (270 * fracao(r.porDia)).toFixed(1) + 'deg"><path d="M150 134 L150 146 L52 141 L52 139Z" transform="rotate(-45 150 140)" fill="#ffe100"/></g>' +
+      '<circle cx="150" cy="140" r="13" fill="#0b0d10" stroke="#ffe100" stroke-width="3"/><text class="valor" x="150" y="252">' + br(r.porDia) + '</text></svg>' +
+      '<strong class="' + texto[1] + '">' + texto[0] + '</strong><p class="nota">Meta por dia: ' + (max ? br(min) + ' a ' + br(max) : 'pelo menos ' + br(min)) + '</p>' + link + '</section>';
   }
   // Uma coluna por dia do mês. Com lucro, custo + lucro = o que entrou. Com prejuízo, a parte vermelha é o que faltou.
   function graficoDias(r) {

@@ -44,7 +44,7 @@ var Conta = (function () {
   function anual(custo) { return custo ? numero(custo.valor) * (custo.per === 'mes' ? 12 : 1) : 0; }
   function custoAno(carro, nome) { return anual(carro.custos && carro.custos[nome]); }
 
-  // Oficina: o dia paga uma reserva por km. O gasto lançado sai dessa reserva, para um jogo
+  // Oficina: cada dia trabalhado paga uma parte da manutenção, que forma uma reserva. O gasto lançado sai dessa reserva, para um jogo
   // de pneus não transformar um dia bom em prejuízo. Sem reserva, o gasto pesa no dia.
   function gastosDoDia(carro, d) {
     var reserva = custoAno(carro, 'manutencao') > 0;
@@ -52,31 +52,24 @@ var Conta = (function () {
   }
   function oficina(carro, dias) {
     return dias.reduce(function (r, d) {
-      r.reservado += kmDoDia(d) * porKm(custoAno(carro, 'manutencao'), carro);
+      if (trabalhou(d)) r.reservado += custoAno(carro, 'manutencao') / 12 / divisorFixos(carro, dias, d.data);
       (d.gastos || []).forEach(function (g) { if (g.tipo === 'Manutenção') r.gasto += numero(g.valor); });
       return r;
     }, { reservado: 0, gasto: 0 });
   }
 
-  function porKm(valorAno, carro) {
-    var kmAno = numero(carro.kmMes) * 12;
-    return kmAno > 0 ? numero(valorAno) / kmAno : 0;
-  }
-
-  // Custos fixos, por mês.
+  // Despesas do carro. 'valor' é por mês; 'base' guarda o que o motorista digitou, para a tela explicar a conta.
   function fixos(carro) {
-    var lista = [
-      { nome: 'Seguro', valor: custoAno(carro, 'seguro') / 12 },
-      { nome: 'IPVA e licenciamento', valor: custoAno(carro, 'ipva') / 12 },
-      { nome: 'Parcela ou aluguel', valor: custoAno(carro, 'parcela') / 12 }
-    ];
-    (carro.extras || []).forEach(function (e) {
-      lista.push({ nome: e.nome || 'Outro custo', valor: anual(e) / 12 });
-    });
-    return lista.filter(function (f) { return f.valor > 0; });
+    var custos = carro.custos || {};
+    var lista = [['Manutenção', custos.manutencao], ['Perda de valor do carro', custos.perda], ['Seguro', custos.seguro],
+      ['IPVA e licenciamento', custos.ipva], ['Parcela ou aluguel', custos.parcela]];
+    (carro.extras || []).forEach(function (e) { lista.push([e.nome || 'Outro custo', e]); });
+    return lista.map(function (x) {
+      return { nome: x[0], valor: anual(x[1]) / 12, base: x[1] && { valor: numero(x[1].valor), per: x[1].per } };
+    }).filter(function (f) { return f.valor > 0; });
   }
 
-  // Cada dia trabalhado paga uma parte dos custos fixos do mês. Quem roda mais dias que o
+  // Cada dia trabalhado paga uma parte das despesas do mês: valor por mês ÷ dias de trabalho. Quem roda mais dias que o
   // previsto divide pelo número real, para o mês nunca cobrar mais que o custo cheio.
   function divisorFixos(carro, dias, data) {
     var mes = data.slice(0, 7);
@@ -86,11 +79,10 @@ var Conta = (function () {
 
   function dia(carro, dias, d) {
     var km = kmDoDia(d), horas = numero(d.horas), entrou = entrouNoDia(d), c = consumo(carro, dias);
+    var litro = precoLitro(carro, dias, d.data);
     var itens = [
       { nome: 'Passe da Uber e da 99', valor: numero(d.passeUber) + numero(d.passe99) },
-      { nome: 'Combustível', valor: c > 0 ? km / c * precoLitro(carro, dias, d.data) : 0 },
-      { nome: 'Manutenção', valor: km * porKm(custoAno(carro, 'manutencao'), carro) },
-      { nome: 'Perda de valor do carro', valor: km * porKm(custoAno(carro, 'perda'), carro) }
+      { nome: 'Combustível', valor: c > 0 ? km / c * litro : 0, uso: { km: km, consumo: c, litro: litro } }
     ];
     gastosDoDia(carro, d).forEach(function (g) {
       var j = itens.filter(function (i) { return i.nome === g.tipo; })[0];
@@ -98,7 +90,7 @@ var Conta = (function () {
     });
     if (trabalhou(d)) {
       var div = divisorFixos(carro, dias, d.data);
-      fixos(carro).forEach(function (f) { itens.push({ nome: f.nome, valor: f.valor / div }); });
+      fixos(carro).forEach(function (f) { itens.push({ nome: f.nome, valor: f.valor / div, base: f.base, porMes: f.valor, div: div }); });
     }
     itens = itens.filter(function (i) { return i.valor > 0; });
     var custo = itens.reduce(function (t, i) { return t + i.valor; }, 0);
@@ -126,7 +118,7 @@ var Conta = (function () {
       ['km', 'horas', 'entrou', 'custo', 'lucro'].forEach(function (k) { r[k] += x[k]; });
       x.itens.forEach(function (it) {
         var j = r.itens.filter(function (o) { return o.nome === it.nome; })[0];
-        if (j) j.valor += it.valor; else r.itens.push({ nome: it.nome, valor: it.valor });
+        if (j) j.valor += it.valor; else r.itens.push({ nome: it.nome, valor: it.valor, porMes: it.porMes, div: it.div });
       });
       var s = r.semanas[semana(d.data)];
       s.lucro += x.lucro; s.dias++;
@@ -163,19 +155,18 @@ var Conta = (function () {
   // R$ 320 a R$ 750 por mês, seguro para aplicativo de R$ 220 a R$ 500 por mês, IPVA de 1,5% a 4% da FIPE.
   function estimativas(tipo, preco) {
     if (tipo !== 'cars') return { uso: {}, custos: {} };
-    return { uso: { consumo: '10', kmMes: '4.000' }, custos: {
+    return { uso: { consumo: '10' }, custos: {
       manutencao: { valor: '500', per: 'mes' }, seguro: { valor: '300', per: 'mes' },
       ipva: preco > 0 ? { valor: String(Math.round(preco * 0.03)), per: 'ano' } : null } };
   }
   function estimados(carro, dias) {
     var nomes = { manutencao: 'manutenção', seguro: 'seguro', ipva: 'IPVA' }, f = [];
     if (carro.est && carro.est.consumo && !consumoReal(dias)) f.push('consumo');
-    if (carro.est && carro.est.kmMes) f.push('km por mês');
     Object.keys(nomes).forEach(function (k) { var c = carro.custos && carro.custos[k]; if (c && c.est && numero(c.valor) > 0) f.push(nomes[k]); });
     return f;
   }
 
   return { numero: numero, kmDoDia: kmDoDia, consumoReal: consumoReal, consumo: consumo, precoLitro: precoLitro,
-    porKm: porKm, anual: anual, faixa: faixa, custoAno: custoAno, oficina: oficina, estimativas: estimativas, estimados: estimados, dia: dia, mes: mes, veredito: veredito, faltando: faltando };
+    anual: anual, faixa: faixa, custoAno: custoAno, oficina: oficina, estimativas: estimativas, estimados: estimados, dia: dia, mes: mes, veredito: veredito, faltando: faltando };
 })();
 if (typeof module !== 'undefined') module.exports = Conta;

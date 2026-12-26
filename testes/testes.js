@@ -2,16 +2,16 @@
 const test = require('node:test'), assert = require('node:assert');
 const C = require('../js/conta.js'), K = require('../js/categorias.js'), F = require('../js/fipe.js');
 const perto = (a, b, e = 0.01) => assert.ok(Math.abs(a - b) < e, a + ' != ' + b);
-const carro = { consumo: '12', precoLitro: '6,20', kmMes: '4.000', diasMes: '22', custos: { manutencao: { valor: '480', per: 'mes' }, perda: { valor: 2953, per: 'ano' }, seguro: { valor: '2.640', per: 'ano' }, ipva: { valor: '230', per: 'mes' }, parcela: { valor: '', per: 'mes' } } };
+const carro = { consumo: '12', precoLitro: '6,20', diasMes: '22', custos: { manutencao: { valor: '480', per: 'mes' }, perda: { valor: 2953, per: 'ano' }, seguro: { valor: '2.640', per: 'ano' }, ipva: { valor: '230', per: 'mes' }, parcela: { valor: '', per: 'mes' } } };
 const d17 = { data: '2026-12-17', uber: '282', outros: '70', passeUber: '19', passe99: '', km1: '48.212', km2: '48.398', horas: '9', litros: '30', pago: '186' };
 
 test('lê números escritos à brasileira', () => {
   assert.equal(C.numero('1.234,56'), 1234.56); assert.equal(C.numero('48.212'), 48212);
   assert.equal(C.numero('6.2'), 6.2); assert.equal(C.numero('R$ 64.138,00'), 64138); assert.equal(C.numero(''), 0);
 });
-test('dia igual ao do mockup: sobram R$ 182,68', () => {
+test('dia igual ao do mockup: sobram R$ 183,44', () => {
   const r = C.dia(carro, [d17], d17);
-  assert.equal(r.km, 186); perto(r.lucro, 182.68); perto(r.custo, 169.32);
+  assert.equal(r.km, 186); perto(r.lucro, 183.44); perto(r.custo, 168.56);
 });
 test('lucro mais custo é igual ao que entrou, no mês e nas semanas', () => {
   const dias = Array.from({ length: 28 }, (_, i) => ({ ...d17, data: '2026-11-' + String(i + 1).padStart(2, '0'), litros: '', pago: '' }));
@@ -23,10 +23,18 @@ test('lucro mais custo é igual ao que entrou, no mês e nas semanas', () => {
 test('com menos dias que o previsto, só uma parte do custo fixo entra', () => {
   perto(C.mes(carro, [d17], '2026-12').itens.find(i => i.nome === 'Seguro').valor, 10);
 });
+test('rateio: por ano divide por 12 e pelos dias; por mês, só pelos dias', () => {
+  const c = (per, diasMes) => ({ consumo: '10', precoLitro: '6', diasMes, custos: { ipva: { valor: '800', per }, manutencao: { valor: '500', per: 'mes' } }, extras: [{ nome: 'Internet', valor: '120', per: 'ano' }] });
+  const v = (x, nome) => C.dia(x, [d17], d17).itens.find(i => i.nome === nome).valor;
+  perto(v(c('ano', '22'), 'IPVA e licenciamento'), 800 / 12 / 22); perto(v(c('mes', '22'), 'IPVA e licenciamento'), 800 / 22);
+  perto(v(c('ano', '26'), 'IPVA e licenciamento'), 800 / 12 / 26); perto(v(c('ano', '22'), 'Manutenção'), 500 / 22); perto(v(c('ano', '22'), 'Internet'), 120 / 12 / 22);
+  const cheio = Array.from({ length: 22 }, (_, i) => ({ ...d17, data: '2026-11-' + String(i + 1).padStart(2, '0') }));
+  const m = C.mes(c('ano', '22'), cheio, '2026-11').itens; perto(m.find(i => i.nome === 'Manutenção').valor, 500); perto(m.find(i => i.nome === 'IPVA e licenciamento').valor, 66.67);
+});
 test('gasto do dia entra inteiro; oficina sai da reserva', () => {
   const g = { ...d17, gastos: [{ tipo: 'Lavagem', valor: '40' }, { tipo: 'Lavagem', valor: '10' }, { tipo: 'Manutenção', valor: '1.800' }] };
-  const r = C.dia(carro, [g], g); perto(r.lucro, 132.68); perto(r.itens.find(i => i.nome === 'Lavagem').valor, 50);
-  const o = C.oficina(carro, [g]); perto(o.reservado, 22.32); assert.equal(o.gasto, 1800);
+  const r = C.dia(carro, [g], g); perto(r.lucro, 133.44); perto(r.itens.find(i => i.nome === 'Lavagem').valor, 50);
+  const o = C.oficina(carro, [g]); perto(o.reservado, 21.82); assert.equal(o.gasto, 1800);
   const sem = { ...carro, custos: { ...carro.custos, manutencao: { valor: '', per: 'mes' } } };
   perto(C.dia(sem, [g], g).itens.find(i => i.nome === 'Manutenção').valor, 1800);
 });
@@ -41,7 +49,7 @@ test('faixa da meta por dia', () => {
 });
 test('média por dia não conta dia só de gasto', () => {
   const so = { data: '2026-12-18', gastos: [{ tipo: 'Lavagem', valor: '40' }] };
-  const r = C.mes(carro, [d17, so], '2026-12'); assert.equal(r.trabalhados, 1); perto(r.porDia, 142.68); assert.equal(r.dias[1].porDia, null);
+  const r = C.mes(carro, [d17, so], '2026-12'); assert.equal(r.trabalhados, 1); perto(r.porDia, 143.44); assert.equal(r.dias[1].porDia, null);
 });
 test('dia só de abastecimento não paga custo fixo', () => {
   assert.equal(C.dia(carro, [], { data: '2026-12-01', litros: '30', pago: '180' }).custo, 0);

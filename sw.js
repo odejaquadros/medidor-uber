@@ -1,5 +1,5 @@
 // Guarda o app no aparelho para abrir sem internet. Mude a VERSAO a cada publicação.
-var VERSAO = 'medidor-2026-12-26-3';
+var VERSAO = 'medidor-2026-12-26-4';
 var ARQUIVOS = ['./', 'index.html', 'manifest.webmanifest', 'js/conta.js', 'js/categorias-dados.js', 'js/categorias.js', 'js/fipe.js', 'js/app.js',
   'fontes/barlow-latin-400-normal.woff2', 'fontes/barlow-latin-600-normal.woff2', 'fontes/barlow-latin-700-normal.woff2', 'fontes/barlow-semi-condensed-latin-700-normal.woff2',
   'icones/icone-192.png', 'icones/icone-512.png', 'icones/icone-mascara-512.png', 'icones/icone-apple-180.png'];

@@ -20,13 +20,13 @@
     if (d.carro && typeof d.carro === 'object') {
       r.carro = {};
       ['tipo', 'marca', 'modelo', 'ano', 'preco', 'mes', 'anoComparado', 'precoComparado', 'fabricacao', 'cidade', 'modeloRegra', 'consumo', 'precoLitro',
-        'kmMes', 'diasMes', 'metaDia', 'metaDiaMax'].forEach(function (k) { r.carro[k] = texto(d.carro[k], 120); });
+        'diasMes', 'metaDia', 'metaDiaMax'].forEach(function (k) { r.carro[k] = texto(d.carro[k], 120); });
       // Até 26/12/2026 a meta era por hora. Vira meta por dia supondo 8 horas de trabalho.
       if (d.carro.metaDia === undefined && n(d.carro.meta) > 0) {
         r.carro.metaDia = String(Math.round(n(d.carro.meta) * 8));
         r.carro.metaDiaMax = String(Math.round(n(d.carro.meta) * 12));
       }
-      r.carro.est = { consumo: !!(d.carro.est && d.carro.est.consumo === true), kmMes: !!(d.carro.est && d.carro.est.kmMes === true) };
+      r.carro.est = { consumo: !!(d.carro.est && d.carro.est.consumo === true) };
       r.carro.custos = {};
       Object.keys(DESPESAS).forEach(function (k) {
         var c = d.carro.custos && d.carro.custos[k];
@@ -136,13 +136,13 @@
     var falta = '<span class="nota">Não informado</span>';
     tela.innerHTML = topo('Meu carro', '<div class="placa"><div>' + esc(c.modelo) + '</div><div class="num">' + esc(apelido(c)) + '</div></div><a class="botao" href="#carro-escolher">Trocar de carro</a>') +
       '<main class="duas">' + faixaExemplo() +
-      '<section><h2>Quanto ele perde de valor</h2><div class="lado"><div>' + (perda ? '<div class="num" style="font-size:38px">' + br(perda) + '</div><p class="nota">por ano, ou ' + br(Conta.porKm(perda, c), 2) + ' por km</p>' : '<p>Ainda não informado.</p>') +
+      '<section><h2>Quanto ele perde de valor</h2><div class="lado"><div>' + (perda ? '<div class="num" style="font-size:38px">' + br(perda) + '</div><p class="nota">por ano, ou ' + br(perda / 12) + ' por mês</p>' : '<p>Ainda não informado.</p>') +
       '</div><a class="botao" href="#carro-custos">Ajustar</a></div>' +
       (c.preco ? '<p class="nota">Preço FIPE de ' + esc(c.mes) + ': ' + br(n(c.preco)) + '.' + (c.precoComparado ? ' O mesmo carro, ano ' + esc(c.anoComparado) + ': ' + br(n(c.precoComparado)) + '.' : '') + ' Carro muito rodado costuma perder mais.</p>' : '') + '</section>' +
       '<section><h2>Uso e custos</h2><ul class="linhas">' +
       linha('Consumo médio', real ? 'Calculado pelos abastecimentos' : c.est.consumo ? 'Estimativa' : 'O que você informou', num(Conta.consumo(c, dados.dias), 1) + ' km/l') +
-      linha('Km por mês', c.est.kmMes ? 'Estimativa' : 'Tudo o que o carro roda', num(n(c.kmMes)) + ' km') +
-      linha('Manutenção', est('manutencao') + (ano('manutencao') ? br(Conta.porKm(ano('manutencao'), c), 2) + ' por km' : ''), ano('manutencao') ? br(ano('manutencao') / 12) + ' por mês' : falta) +
+      linha('Dias de trabalho por mês', 'Usados para dividir as despesas', num(n(c.diasMes) || 22) + ' dias') +
+      linha('Manutenção', est('manutencao') + (ano('manutencao') ? br(ano('manutencao')) + ' por ano' : ''), ano('manutencao') ? br(ano('manutencao') / 12) + ' por mês' : falta) +
       linha('Seguro', est('seguro') + (ano('seguro') ? br(ano('seguro')) + ' por ano' : ''), ano('seguro') ? br(ano('seguro') / 12) + ' por mês' : falta) +
       linha('IPVA e licenciamento', est('ipva') + (ano('ipva') ? br(ano('ipva')) + ' por ano' : ''), ano('ipva') ? br(ano('ipva') / 12) + ' por mês' : falta) +
       linha('Parcela ou aluguel', '', ano('parcela') ? br(ano('parcela') / 12) + ' por mês' : 'R$ 0') + extras + '</ul><a class="botao" href="#carro-custos">Editar uso e custos</a>' + reserva() + '</section>' +
@@ -223,9 +223,8 @@
     });
     custos.perda = { valor: perda, per: 'ano' };
     novo.custos = custos;
-    novo.est = { consumo: !!e.uso.consumo, kmMes: !!e.uso.kmMes && (!n(velho.kmMes) || !!(velho.est && velho.est.kmMes)) };
+    novo.est = { consumo: !!e.uso.consumo };
     novo.consumo = e.uso.consumo || '';
-    if (novo.est.kmMes) novo.kmMes = e.uso.kmMes;
     var c = limpar({ versao: 1, dias: [], carro: Object.assign({}, velho, { preco: '', mes: '', anoComparado: '', precoComparado: '', fabricacao: '', modeloRegra: '' }, novo) }).carro;
     if (MOSTRAR_CATEGORIAS && c.tipo === 'cars') c.modeloRegra = Categorias.sugerir(c.modelo);
     dados.carro = c;
@@ -235,12 +234,12 @@
   // ---------- Custos ----------
   function telaCustos() {
     var c = dados.carro, k = c.custos, marca = function (e) { return e ? ' <span class="etiqueta">estimativa</span>' : ''; };
-    var tem = c.est.consumo || c.est.kmMes || Object.keys(k).some(function (x) { return k[x].est; });
+    var tem = c.est.consumo || Object.keys(k).some(function (x) { return k[x].est; });
     tela.innerHTML = topo('Uso e custos', '<p>' + esc(c.modelo) + '</p>') + '<main class="estreita"><form data-form="custos">' +
       (tem ? '<p class="cartao">Não sabe algum valor? Deixe a estimativa e corrija quando descobrir. Só o preço do litro é obrigatório.</p>' : '') +
       '<h2>Quanto ele roda e gasta</h2>' + campo('precoLitro', 'Preço do litro', 'R$', c.precoLitro, 'Depois, o app usa o preço do último abastecimento que você lançar.') +
       campo('consumo', '<span>Consumo' + marca(c.est.consumo) + '</span>', 'km/l', c.consumo, 'Depois de três abastecimentos lançados, o app calcula sozinho.') +
-      '<div class="par">' + campo('kmMes', '<span>Km por mês' + marca(c.est.kmMes) + '</span>', 'km', c.kmMes, 'Tudo o que ele roda') + campo('diasMes', 'Dias de trabalho por mês', 'dias', c.diasMes) + '</div>' +
+      campo('diasMes', 'Dias de trabalho por mês', 'dias', c.diasMes, 'O app divide as despesas do carro por esse número. Um valor por ano é dividido antes por 12.') +
       '<h2>Despesas do carro</h2><p class="nota">Digite o valor e escolha ao lado se ele é por mês ou por ano. O app faz a divisão. Carro alugado: deixe zero em seguro, IPVA e perda de valor.</p>' +
       despesa('manutencao', 'Manutenção', 'Pneus, óleo, freios e revisão', k.manutencao) + despesa('seguro', 'Seguro', '', k.seguro) +
       despesa('ipva', 'IPVA e licenciamento', k.ipva.est ? 'Estimado em 3% da FIPE. Vai de 1,5% a 4%, conforme o estado.' : '', k.ipva) + despesa('perda', 'Perda de valor', c.precoComparado ? 'Calculada pela FIPE' : 'Quanto o carro desvaloriza', k.perda) + despesa('parcela', 'Parcela ou aluguel do carro', '', k.parcela) +
@@ -260,7 +259,7 @@
   }
   function salvarCustos(f) {
     var c = Object.assign({}, dados.carro, { custos: {}, est: Object.assign({}, dados.carro.est) }), erro = f.querySelector('.erro');
-    ['consumo', 'precoLitro', 'kmMes', 'diasMes', 'metaDia', 'metaDiaMax'].forEach(function (k) {
+    ['consumo', 'precoLitro', 'diasMes', 'metaDia', 'metaDiaMax'].forEach(function (k) {
       var v = f.elements[k].value.trim();
       if (c.est[k] && v !== c[k]) c.est[k] = false;
       c[k] = v;
@@ -270,7 +269,7 @@
       novo.est = era.est && novo.valor === era.valor && novo.per === era.per;
       c.custos[k] = novo;
     });
-    var falta = [['precoLitro', 'o preço do litro'], ['consumo', 'o consumo'], ['kmMes', 'os km por mês']].filter(function (x) { return !(n(c[x[0]]) > 0); })[0];
+    var falta = [['precoLitro', 'o preço do litro'], ['consumo', 'o consumo']].filter(function (x) { return !(n(c[x[0]]) > 0); })[0];
     if (falta) { erro.textContent = 'Informe ' + falta[1] + ' para o app calcular.'; f.elements[falta[0]].focus(); return; }
     if (n(c.diasMes) < 1 || n(c.diasMes) > 31) { erro.textContent = 'Os dias de trabalho vão de 1 a 31.'; f.elements.diasMes.focus(); return; }
     if (n(c.metaDiaMax) > 0 && n(c.metaDiaMax) <= n(c.metaDia)) { erro.textContent = 'O máximo da meta precisa ser maior que o mínimo.'; f.elements.metaDiaMax.focus(); return; }
@@ -326,10 +325,18 @@
     var d = lerDia(), todos = dados.dias.filter(function (x) { return x.data !== d.data; }).concat([d]), r = Conta.dia(dados.carro, todos, d);
     document.getElementById('lucro').textContent = br(r.lucro);
     document.getElementById('detalhe').textContent = num(r.km) + ' km rodados' + (r.horas > 0 ? ', ' + br(r.lucro / r.horas, 2) + ' por hora' : '');
-    document.getElementById('descontos').innerHTML = r.itens.map(function (i) { return '<li><span class="nome">' + esc(i.nome) + '</span><b>' + br(i.valor, 2) + '</b></li>'; }).join('') || '<li>Preencha o dia para ver os custos.</li>';
+    document.getElementById('descontos').innerHTML = r.itens.map(function (i) { return '<li><span class="nome">' + esc(i.nome) + explicar(i) + '</span><b>' + br(i.valor, 2) + '</b></li>'; }).join('') || '<li>Preencha o dia para ver os custos.</li>';
     var usaReserva = Conta.custoAno(dados.carro, 'manutencao') > 0 && d.gastos.some(function (g) { return g.tipo === 'Manutenção'; });
-    document.getElementById('nota-oficina').textContent = usaReserva ? 'A manutenção não pesa toda neste dia: ela sai da reserva que o app desconta a cada km.' : '';
-    document.getElementById('divisao').textContent = r.itens.length ? 'Seguro, IPVA e outros custos fixos são divididos pelos dias de trabalho no mês.' : '';
+    document.getElementById('nota-oficina').textContent = usaReserva ? 'A manutenção não pesa toda neste dia: ela sai da reserva que cada dia trabalhado já paga.' : '';
+    document.getElementById('divisao').textContent = r.itens.length ? 'O número de dias é o que está em Carro, Editar uso e custos.' : '';
+  }
+  // Mostra a conta de cada custo, para o motorista conferir.
+  function explicar(i) {
+    var t = '';
+    if (i.base) t = br(i.base.valor, 2) + (i.base.per === 'mes' ? ' por mês' : ' por ano ÷ 12 meses') + ' ÷ ' + num(i.div) + (i.div === 1 ? ' dia' : ' dias');
+    else if (i.porMes) t = br(i.porMes, 2) + ' por mês, ' + num(Math.round(i.valor / i.porMes * i.div)) + ' de ' + num(i.div) + ' dias';
+    else if (i.uso) t = num(i.uso.km) + ' km ÷ ' + num(i.uso.consumo, 1) + ' km/l × ' + br(i.uso.litro, 2);
+    return t && '<br><span class="nota">' + t + '</span>';
   }
   function salvarDia(f) {
     var d = lerDia(), erro = f.querySelector('.erro'), p = null;
@@ -350,7 +357,7 @@
   }
   function pronto() {
     var c = dados.carro;
-    if (c && n(c.consumo) > 0 && n(c.precoLitro) > 0 && n(c.kmMes) > 0) return true;
+    if (c && n(c.consumo) > 0 && n(c.precoLitro) > 0) return true;
     tela.innerHTML = topo('Falta o carro') + '<main class="estreita"><section><p>Para calcular o lucro, o app precisa saber qual é o carro e quanto ele gasta.</p><a class="botao forte" href="' + (c ? '#carro-custos' : '#carro') + '">' + (c ? 'Completar os custos' : 'Cadastrar o carro') + '</a></section></main>';
     return false;
   }
@@ -379,11 +386,11 @@
     return topo('Resultado', abas(m) + passo + '<div><div class="num" style="font-size:46px">' + f.titulo + '</div><p style="margin-top:6px;font-size:17px">' + f.frase + '</p></div>');
   }
   function divisao(r, periodo) {
-    var partes = r.itens.slice().sort(function (a, b) { return b.valor - a.valor; }).map(function (i, k) { return { nome: i.nome, valor: i.valor, cor: CORES[k % CORES.length] }; });
+    var partes = r.itens.slice().sort(function (a, b) { return b.valor - a.valor; }).map(function (i, k) { return { nome: i.nome, valor: i.valor, sub: explicar(i), cor: CORES[k % CORES.length] }; });
     if (r.lucro > 0) partes.unshift({ nome: 'Sobrou para você', valor: r.lucro, cor: '#0b3b9c', forte: true });
     var falta = Conta.faltando(dados.carro), est = Conta.estimados(dados.carro, dados.dias);
     return '<section><h2>' + (r.lucro > 0 ? 'Para onde foram os ' + br(r.entrou) : 'Custos ' + periodo) + '</h2><div class="barra" aria-hidden="true">' + partes.map(function (p) { return '<div style="flex:' + p.valor.toFixed(2) + ' 1 0;background:' + p.cor + '"></div>'; }).join('') + '</div><ul class="linhas">' +
-      partes.map(function (p) { return '<li><span class="cor" style="background:' + p.cor + '"></span><span class="nome">' + (p.forte ? '<strong>' : '') + esc(p.nome) + (p.forte ? '</strong>' : '') + '</span><b>' + br(p.valor) + '</b></li>'; }).join('') + '</ul>' +
+      partes.map(function (p) { return '<li><span class="cor" style="background:' + p.cor + '"></span><span class="nome">' + (p.forte ? '<strong>' : '') + esc(p.nome) + (p.forte ? '</strong>' : '') + (p.sub || '') + '</span><b>' + br(p.valor, 2) + '</b></li>'; }).join('') + '</ul>' +
       (falta.length ? '<p class="cartao alerta">Ainda não entraram na conta: ' + falta.join(', ') + '. O lucro real pode ser menor.</p>' : '') +
       (est.length ? '<div class="cartao"><p>A conta usa estimativas de: ' + est.join(', ') + '.</p><a class="botao" href="#carro-custos">Colocar meus valores</a></div>' : '') + '</section>';
   }
@@ -511,7 +518,7 @@
     var d = vazio(), km = 41200, h = new Date();
     d.exemplo = true;
     d.carro = { tipo: 'cars', marca: 'GM - Chevrolet', modelo: 'ONIX HATCH 1.0 12V Flex 5p Mec.', ano: '2023', preco: '64138', mes: 'dezembro de 2026', anoComparado: '2022', precoComparado: '61185', fabricacao: '2022', cidade: 'São Paulo', modeloRegra: '',
-      consumo: '12', precoLitro: '6,20', kmMes: '4.000', diasMes: '22', metaDia: '160', metaDiaMax: '240', custos: { manutencao: { valor: '480', per: 'mes' }, seguro: { valor: '220', per: 'mes' }, ipva: { valor: '2.760', per: 'ano' }, perda: { valor: '2.953', per: 'ano' }, parcela: { valor: '', per: 'mes' } }, extras: [] };
+      consumo: '12', precoLitro: '6,20', diasMes: '22', metaDia: '160', metaDiaMax: '240', custos: { manutencao: { valor: '480', per: 'mes' }, seguro: { valor: '220', per: 'mes' }, ipva: { valor: '2.760', per: 'ano' }, perda: { valor: '2.953', per: 'ano' }, parcela: { valor: '', per: 'mes' } }, extras: [] };
     for (var i = 45; i >= 0; i--) {
       var x = new Date(h.getFullYear(), h.getMonth(), h.getDate() - i, 12), s = x.getDay();
       if (s === 0 || s === 3) continue;

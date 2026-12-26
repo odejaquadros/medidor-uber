@@ -34,6 +34,15 @@ test('estimativas são avisadas até serem trocadas', () => {
   const e = C.estimativas('cars', 64138); assert.equal(e.custos.ipva.valor, '1924');
   assert.deepEqual(C.estimados({ est: { consumo: true }, custos: { seguro: { valor: '300', per: 'mes', est: true }, ipva: { valor: '1', per: 'ano' } } }, []), ['consumo', 'seguro']);
 });
+test('faixa da meta por dia', () => {
+  assert.equal(C.faixa(159.4, '160', '240'), 'abaixo'); assert.equal(C.faixa(159.6, '160', '240'), 'dentro');
+  assert.equal(C.faixa(240, '160', '240'), 'dentro'); assert.equal(C.faixa(241, '160', '240'), 'acima');
+  assert.equal(C.faixa(999, '160', ''), 'dentro'); assert.equal(C.faixa(-5, '160', '240'), 'abaixo');
+});
+test('média por dia não conta dia só de gasto', () => {
+  const so = { data: '2026-12-18', gastos: [{ tipo: 'Lavagem', valor: '40' }] };
+  const r = C.mes(carro, [d17, so], '2026-12'); assert.equal(r.trabalhados, 1); perto(r.porDia, 142.68); assert.equal(r.dias[1].porDia, null);
+});
 test('dia só de abastecimento não paga custo fixo', () => {
   assert.equal(C.dia(carro, [], { data: '2026-12-01', litros: '30', pago: '180' }).custo, 0);
 });
@@ -47,8 +56,8 @@ test('preço do litro não usa abastecimento futuro', () => {
   assert.equal(C.precoLitro(carro, [{ data: '2026-12-10', litros: 10, pago: 70 }], '2026-12-10'), 7);
 });
 test('veredito', () => {
-  const v = (lucro, porHora) => C.veredito({ dias: [1], lucro, porHora }, '20');
-  assert.equal(v(100, 20), 'compensou'); assert.equal(v(100, 19.9), 'abaixo'); assert.equal(v(-1, -1), 'prejuizo'); assert.equal(v(1, null), 'sem-horas');
+  const v = (lucro, porDia) => C.veredito({ dias: [1], lucro, porDia }, '160');
+  assert.equal(v(320, 160), 'compensou'); assert.equal(v(300, 150), 'abaixo'); assert.equal(v(-1, -1), 'prejuizo');
   assert.equal(C.veredito({ dias: [] }, 20), 'sem-dados');
 });
 test('categorias', () => {

@@ -9,7 +9,7 @@
   var DESPESAS = { manutencao: 'mes', seguro: 'mes', ipva: 'ano', perda: 'ano', parcela: 'mes' };
   var CAMPOS_DIA = ['uber', 'outros', 'passeUber', 'passe99', 'km1', 'km2', 'horas', 'litros', 'pago'];
   var tela = document.getElementById('tela'), aviso = document.getElementById('aviso');
-  var n = Conta.numero, dados = ler(), dataAberta = null, mesAberto = null, diaVisto = null, modo = null, picker = {}, convite = null;
+  var n = Conta.numero, dados = ler(), dataAberta = null, mesAberto = null, diaVisto = null, modo = null, irParaMeta = false, picker = {}, convite = null;
 
   // ---------- Dados ----------
   function vazio() { return { versao: 1, carro: null, dias: [], ultimaCopia: null, exemplo: false }; }
@@ -20,7 +20,12 @@
     if (d.carro && typeof d.carro === 'object') {
       r.carro = {};
       ['tipo', 'marca', 'modelo', 'ano', 'preco', 'mes', 'anoComparado', 'precoComparado', 'fabricacao', 'cidade', 'modeloRegra', 'consumo', 'precoLitro',
-        'kmMes', 'diasMes', 'meta'].forEach(function (k) { r.carro[k] = texto(d.carro[k], 120); });
+        'kmMes', 'diasMes', 'metaDia', 'metaDiaMax'].forEach(function (k) { r.carro[k] = texto(d.carro[k], 120); });
+      // Até 26/12/2026 a meta era por hora. Vira meta por dia supondo 8 horas de trabalho.
+      if (d.carro.metaDia === undefined && n(d.carro.meta) > 0) {
+        r.carro.metaDia = String(Math.round(n(d.carro.meta) * 8));
+        r.carro.metaDiaMax = String(Math.round(n(d.carro.meta) * 12));
+      }
       r.carro.est = { consumo: !!(d.carro.est && d.carro.est.consumo === true), kmMes: !!(d.carro.est && d.carro.est.kmMes === true) };
       r.carro.custos = {};
       Object.keys(DESPESAS).forEach(function (k) {
@@ -208,7 +213,7 @@
     if (id === 'p-ano') { picker = Object.assign({}, p, { ano: v, valor: null }); if (v) buscar('valor', Fipe.valor(p.tipo, p.marca, p.modelo, v, p.anos)); else desenharPicker(); }
   }
   function usarCarro(novo) {
-    var velho = dados.carro || { extras: [], diasMes: '22', meta: '20' };
+    var velho = dados.carro || { extras: [], diasMes: '22', metaDia: '160', metaDiaMax: '240' };
     var e = Conta.estimativas(novo.tipo, n(novo.preco)), custos = Object.assign({}, velho.custos), perda = novo.perda;
     delete novo.perda;
     // Estimativa só onde o motorista ainda não informou nada.
@@ -241,9 +246,10 @@
       despesa('ipva', 'IPVA e licenciamento', k.ipva.est ? 'Estimado em 3% da FIPE. Vai de 1,5% a 4%, conforme o estado.' : '', k.ipva) + despesa('perda', 'Perda de valor', c.precoComparado ? 'Calculada pela FIPE' : 'Quanto o carro desvaloriza', k.perda) + despesa('parcela', 'Parcela ou aluguel do carro', '', k.parcela) +
       '<div id="extras"></div><button type="button" data-acao="mais-custo">Adicionar outra despesa fixa</button>' +
       '<p class="cartao">Lavagem, pedágio e alimentação não entram aqui. Lance cada gasto no dia em que ele acontecer, e o app vai somando.</p>' +
-      '<h2>Sua meta</h2>' + campo('meta', 'Quanto precisa sobrar por hora', 'R$', c.meta, 'É com esse valor que o app diz se o dia compensou.') +
+      '<h2>Sua meta</h2>' + '<p class="nota">Quanto você quer que sobre por dia de trabalho, já sem os custos. Abaixo do mínimo, o velocímetro fica vermelho. Do mínimo para cima, verde.</p><div class="par">' + campo('metaDia', 'Mínimo por dia', 'R$', c.metaDia) + campo('metaDiaMax', 'Máximo por dia', 'R$', c.metaDiaMax) + '</div>' +
       '<p class="erro" role="alert"></p><button class="forte">Salvar</button></form></main>';
     c.extras.forEach(maisCusto);
+    if (irParaMeta) { irParaMeta = false; setTimeout(function () { var m = document.getElementById('metaDia'); if (m) { m.scrollIntoView({ block: 'center' }); m.focus(); } }, 0); }
   }
   function maisCusto(e) {
     var caixa = document.getElementById('extras'), i = (maisCusto.i = (maisCusto.i || 0) + 1), d = document.createElement('div');
@@ -254,7 +260,7 @@
   }
   function salvarCustos(f) {
     var c = Object.assign({}, dados.carro, { custos: {}, est: Object.assign({}, dados.carro.est) }), erro = f.querySelector('.erro');
-    ['consumo', 'precoLitro', 'kmMes', 'diasMes', 'meta'].forEach(function (k) {
+    ['consumo', 'precoLitro', 'kmMes', 'diasMes', 'metaDia', 'metaDiaMax'].forEach(function (k) {
       var v = f.elements[k].value.trim();
       if (c.est[k] && v !== c[k]) c.est[k] = false;
       c[k] = v;
@@ -267,6 +273,7 @@
     var falta = [['precoLitro', 'o preço do litro'], ['consumo', 'o consumo'], ['kmMes', 'os km por mês']].filter(function (x) { return !(n(c[x[0]]) > 0); })[0];
     if (falta) { erro.textContent = 'Informe ' + falta[1] + ' para o app calcular.'; f.elements[falta[0]].focus(); return; }
     if (n(c.diasMes) < 1 || n(c.diasMes) > 31) { erro.textContent = 'Os dias de trabalho vão de 1 a 31.'; f.elements.diasMes.focus(); return; }
+    if (n(c.metaDiaMax) > 0 && n(c.metaDiaMax) <= n(c.metaDia)) { erro.textContent = 'O máximo da meta precisa ser maior que o mínimo.'; f.elements.metaDiaMax.focus(); return; }
     c.extras = Array.prototype.map.call(f.querySelectorAll('#extras .extra'), function (p) {
       return { nome: p.querySelector('[data-extra=nome]').value.trim(), valor: p.querySelector('.caixa input').value.trim(), per: p.querySelector('select').value };
     }).filter(function (e) { return e.nome || n(e.valor) > 0; });
@@ -362,10 +369,11 @@
     return '<div class="lado" style="justify-content:flex-start"><button type="button" data-acao="' + acao + '" data-q="-1" aria-label="' + nome + ' anterior"' + (antes ? '' : ' disabled') + '>‹</button><strong>' + texto + '</strong><button type="button" data-acao="' + acao + '" data-q="1" aria-label="Próximo ' + nome.toLowerCase() + '"' + (depois ? '' : ' disabled') + '>›</button></div>';
   }
   function frases(r, periodo) {
-    var c = dados.carro, v = Conta.veredito(r, c.meta), hora = r.porHora === null ? '' : br(r.porHora, 2), meta = br(n(c.meta), 2);
-    return { v: v, titulo: { compensou: 'Compensou', abaixo: 'Abaixo da meta', prejuizo: 'Deu prejuízo', 'sem-horas': 'Sobrou ' + br(r.lucro), 'sem-dados': 'Nenhum dia lançado' }[v],
-      frase: { compensou: 'Sobraram ' + br(r.lucro) + ', ou ' + hora + ' por hora. Sua meta é ' + meta + '.', abaixo: 'Sobraram ' + br(r.lucro) + ', ou ' + hora + ' por hora. Sua meta é ' + meta + '.',
-        prejuizo: 'Os custos passaram dos ganhos em ' + br(-r.lucro) + '.', 'sem-horas': 'Lance as horas trabalhadas para comparar com a sua meta.', 'sem-dados': 'Lance um dia para ver o resultado ' + periodo + '.' }[v] };
+    var c = dados.carro, v = Conta.veredito(r, c.metaDia), sobrou = 'Sobraram ' + br(r.lucro) + (r.dias && r.porDia !== null ? ', média de ' + br(r.porDia) + ' por dia trabalhado' : '') + '.' +
+      (n(c.metaDia) > 0 ? ' Sua meta é ' + (n(c.metaDiaMax) > 0 ? 'de ' + br(n(c.metaDia)) + ' a ' + br(n(c.metaDiaMax)) : 'pelo menos ' + br(n(c.metaDia))) + ' por dia.' : '');
+    return { v: v, titulo: { compensou: 'Compensou', abaixo: 'Abaixo da meta', prejuizo: 'Deu prejuízo', 'sem-dados': 'Nenhum dia lançado' }[v],
+      frase: { compensou: sobrou, abaixo: sobrou,
+        prejuizo: 'Os custos passaram dos ganhos em ' + br(-r.lucro) + '.', 'sem-dados': 'Lance um dia para ver o resultado ' + periodo + '.' }[v] };
   }
   function cabeca(passo, f, m) {
     return topo('Resultado', abas(m) + passo + '<div><div class="num" style="font-size:46px">' + f.titulo + '</div><p style="margin-top:6px;font-size:17px">' + f.frase + '</p></div>');
@@ -379,21 +387,69 @@
       (falta.length ? '<p class="cartao alerta">Ainda não entraram na conta: ' + falta.join(', ') + '. O lucro real pode ser menor.</p>' : '') +
       (est.length ? '<div class="cartao"><p>A conta usa estimativas de: ' + est.join(', ') + '.</p><a class="botao" href="#carro-custos">Colocar meus valores</a></div>' : '') + '</section>';
   }
+  // Velocímetro do lucro por dia: vermelho até o mínimo da meta, verde dali para cima.
+  function velocimetro(r, titulo) {
+    var min = n(dados.carro.metaDia), max = n(dados.carro.metaDiaMax), link = '<a class="botao" href="#carro-custos" data-meta>' + (min > 0 ? 'Mudar a meta' : 'Definir a meta') + '</a>';
+    if (r.porDia === null) return '';
+    if (!(min > 0)) return '<section><h2>' + titulo + '</h2><p>Defina uma meta para ver o velocímetro.</p>' + link + '</section>';
+    var topo = Math.ceil((max || min * 1.5) * 1.4 / 10) * 10, f = Conta.faixa(r.porDia, min, max);
+    var ponto = function (v, raio) { var a = Math.PI * (1 - Math.min(1, Math.max(0, v / topo))); return [(150 + raio * Math.cos(a)).toFixed(1), (150 - raio * Math.sin(a)).toFixed(1)]; };
+    var arco = function (de, ate, cor) { return '<path d="M' + ponto(de, 104) + ' A104 104 0 0 1 ' + ponto(ate, 104) + '" fill="none" stroke="' + cor + '" stroke-width="26"/>'; };
+    var marca = function (v) { var p = ponto(v, 128); return '<text x="' + p[0] + '" y="' + p[1] + '" text-anchor="' + (v / topo < 0.45 ? 'end' : v / topo > 0.55 ? 'start' : 'middle') + '">' + br(v) + '</text>'; };
+    var folga = topo * 0.006, a = ponto(r.porDia, 88);
+    var texto = { abaixo: ['▼ Abaixo da meta', 'ruim'], dentro: ['✓ Dentro da meta', 'bom'], acima: ['▲ Acima da meta', 'bom'] }[f];
+    return '<section class="velocimetro"><h2>' + titulo + '</h2><svg viewBox="0 0 300 166" aria-hidden="true">' + arco(0, min - folga, '#d0312d') +
+      (max ? arco(min + folga, max - folga, '#17803d') + arco(max + folga, topo, '#8fcfa5') : arco(min + folga, topo, '#17803d')) + marca(min) + (max ? marca(max) : '') +
+      '<line x1="150" y1="150" x2="' + a[0] + '" y2="' + a[1] + '" stroke="#10182b" stroke-width="6" stroke-linecap="round"/><circle cx="150" cy="150" r="11" fill="#10182b"/></svg>' +
+      '<div class="num">' + br(r.porDia) + '</div><strong class="' + texto[1] + '">' + texto[0] + '</strong>' + link + '</section>';
+  }
+  // Uma coluna por dia do mês. Com lucro, custo + lucro = o que entrou. Com prejuízo, a parte vermelha é o que faltou.
+  function graficoDias(r) {
+    var total = new Date(Number(mesAberto.slice(0, 4)), Number(mesAberto.slice(5, 7)), 0).getDate(), maior = 1, por = {};
+    r.dias.forEach(function (d) { por[Number(d.data.slice(8))] = d; maior = Math.max(maior, d.entrou, d.custo); });
+    var base = Math.pow(10, Math.floor(Math.log(maior) / Math.LN10)), topo = [1, 2, 3, 4, 5, 6, 8, 10].map(function (k) { return k * base; }).filter(function (v) { return v >= maior; })[0];
+    var parte = function (v, classe) { return v > 0 ? '<i class="' + classe + '" style="height:' + (v / topo * 100).toFixed(2) + '%"></i>' : ''; }, colunas = '', eixo = '';
+    for (var i = 1; i <= total; i++) {
+      var d = por[i];
+      colunas += '<div' + (d ? ' data-barra="' + d.data + '"' : '') + '>' + (d ? parte(Math.abs(d.lucro), d.lucro >= 0 ? 'lucro' : 'falta') + parte(Math.min(d.custo, d.entrou), 'custo') : '') + '</div>';
+      eixo += '<span>' + (i === 1 || (i % 5 === 0 && i < 31) ? i : '') + '</span>';
+    }
+    return '<section class="inteira"><h2>Dia a dia</h2><p class="legenda"><span><i class="custo"></i>Custo</span><span><i class="lucro"></i>Lucro</span>' + (r.dias.some(function (x) { return x.lucro < 0; }) ? '<span><i class="falta"></i>Prejuízo</span>' : '') + '</p>' +
+      '<div class="dias"><div class="escala" aria-hidden="true"><span>' + br(topo) + '</span><span>' + br(topo / 2) + '</span><span>R$ 0</span></div><div class="colunas" role="img" aria-label="Custo e lucro de cada dia. Os valores estão na lista de dias lançados.">' + colunas + '</div><div class="eixo" aria-hidden="true">' + eixo + '</div></div>' +
+      '<div class="leitura" id="leitura"><p class="nota">Toque em uma coluna para ver os valores do dia.</p></div>' +
+      '<h3>Somatória do mês</h3><div class="tres">' + soma(r) + '</div></section>';
+  }
+  function soma(r) {
+    return [['Entrou', r.entrou], ['Custos', r.custo], [r.lucro < 0 ? 'Prejuízo' : 'Lucro', Math.abs(r.lucro)]].map(function (x) { return '<div><p class="nota">' + x[0] + '</p><div class="num" style="font-size:24px">' + br(x[1]) + '</div></div>'; }).join('');
+  }
+  // Escolhe a coluna com dados mais próxima do dedo, porque cada uma é estreita no celular.
+  function lerColuna(caixa, x) {
+    var perto = null, dist = 1e9;
+    caixa.querySelectorAll('[data-barra]').forEach(function (c) {
+      var q = c.getBoundingClientRect(), t = Math.abs(q.left + q.width / 2 - x);
+      if (t < dist) { dist = t; perto = c; }
+    });
+    if (!perto || perto.classList.contains('ativa')) return;
+    var antes = caixa.querySelector('.ativa'), data = perto.dataset.barra;
+    if (antes) antes.classList.remove('ativa');
+    perto.classList.add('ativa');
+    document.getElementById('leitura').innerHTML = '<div class="lado"><strong>' + diaCurto(data) + '</strong><a href="#resultado" data-ver="' + data + '">Abrir este dia</a></div><div class="tres">' + soma(Conta.dia(dados.carro, dados.dias, pegarDia(data))) + '</div>';
+  }
   function numeros(r) {
-    return '<section class="tres">' + [[r.porKm === null ? '-' : br(r.porKm, 2), 'lucro por km'], [r.custoKm === null ? '-' : br(r.custoKm, 2), 'custo por km'], [num(r.km), 'km em ' + num(r.horas, 1) + (r.horas === 1 ? ' hora' : ' horas')]].map(function (k) { return '<div><div class="num" style="font-size:28px">' + k[0] + '</div><p class="nota">' + k[1] + '</p></div>'; }).join('') + '</section>';
+    return '<section class="par">' + [[r.porHora === null ? '-' : br(r.porHora, 2), 'lucro por hora'], [r.porKm === null ? '-' : br(r.porKm, 2), 'lucro por km'], [r.custoKm === null ? '-' : br(r.custoKm, 2), 'custo por km'], [num(r.km), 'km em ' + num(r.horas, 1) + (r.horas === 1 ? ' hora' : ' horas')]].map(function (k) { return '<div><div class="num" style="font-size:28px">' + k[0] + '</div><p class="nota">' + k[1] + '</p></div>'; }).join('') + '</section>';
   }
   function datas() { return dados.dias.map(function (d) { return d.data; }).sort(); }
   function resultadoDia() {
     var l = datas(), i = l.indexOf(diaVisto);
     if (i < 0) { i = l.length - 1; diaVisto = l[i]; }
     var d = pegarDia(diaVisto), r = Conta.dia(dados.carro, dados.dias, d), m = Conta.mes(dados.carro, dados.dias, diaVisto.slice(0, 7)), f = frases(r, 'do dia'), compara = '';
-    if (r.porHora !== null && m.porHora !== null && m.dias.length > 1) {
-      var maior = Math.max(Math.abs(r.porHora), Math.abs(m.porHora), n(dados.carro.meta), 1);
-      compara = '<section><h2>Lucro por hora</h2>' + [['Este dia', r.porHora], ['Média do mês', m.porHora], ['Sua meta', n(dados.carro.meta)]].map(function (x) {
-        return '<div class="semana larga"><span>' + x[0] + '</span><i class="' + (x[1] < 0 ? 'neg' : '') + '" style="width:' + Math.max(2, Math.abs(x[1]) / maior * 100).toFixed(0) + '%"></i><b>' + br(x[1], 2) + '</b></div>'; }).join('') + '</section>';
+    if (r.porDia !== null && m.trabalhados > 1) {
+      var maior = Math.max(Math.abs(r.porDia), Math.abs(m.porDia), 1);
+      compara = '<section><h2>Lucro por dia</h2>' + [['Este dia', r.porDia], ['Média do mês', m.porDia]].map(function (x) {
+        return '<div class="semana larga"><span>' + x[0] + '</span><i class="' + (x[1] < 0 ? 'neg' : '') + '" style="width:' + Math.max(2, Math.abs(x[1]) / maior * 100).toFixed(0) + '%"></i><b>' + br(x[1]) + '</b></div>'; }).join('') + '</section>';
     }
-    tela.innerHTML = cabeca(passos('dia-passo', diaCurto(diaVisto), i > 0, i < l.length - 1, 'Dia'), f, 'dia') + '<main class="duas">' + faixaExemplo() + divisao(r, 'do dia') +
-      '<div style="display:grid;gap:28px">' + numeros(r) + compara + '<section><a class="botao" href="#dia" data-dia="' + diaVisto + '">Corrigir este dia</a>' + (pegarDia(hoje()) ? '' : '<a class="botao forte" href="#dia" data-dia="' + hoje() + '">Lançar o dia de hoje</a>') + '</section></div></main>';
+    tela.innerHTML = cabeca(passos('dia-passo', diaCurto(diaVisto), i > 0, i < l.length - 1, 'Dia'), f, 'dia') + '<main class="duas">' + faixaExemplo() + '<div style="display:grid;gap:28px">' + velocimetro(r, 'Meta do dia') + divisao(r, 'do dia') + '</div>' +
+      '<div style="display:grid;gap:28px;align-content:start">' + numeros(r) + compara + '<section><a class="botao" href="#dia" data-dia="' + diaVisto + '">Corrigir este dia</a>' + (pegarDia(hoje()) ? '' : '<a class="botao forte" href="#dia" data-dia="' + hoje() + '">Lançar o dia de hoje</a>') + '</section></div></main>';
   }
   function resultadoMes() {
     var c = dados.carro, atual = hoje().slice(0, 7);
@@ -401,10 +457,10 @@
     var r = Conta.mes(c, dados.dias, mesAberto), f = frases(r, 'deste mês'), corpo;
     if (f.v !== 'sem-dados') {
       var maior = Math.max.apply(null, r.semanas.map(function (s) { return Math.abs(s.lucro); }).concat([1]));
-      corpo = divisao(r, 'do mês') + '<div style="display:grid;gap:28px">' + numeros(r) +
+      corpo = graficoDias(r) + '<div style="display:grid;gap:28px;align-content:start">' + velocimetro(r, 'Média por dia trabalhado') + divisao(r, 'do mês') + '</div><div style="display:grid;gap:28px;align-content:start">' + numeros(r) +
         '<section><h2>Lucro por semana</h2>' + r.semanas.filter(function (s) { return s.dias; }).map(function (s) { return '<div class="semana"><span>' + s.de + ' a ' + s.ate + '</span><i class="' + (s.lucro < 0 ? 'neg' : '') + '" style="width:' + Math.max(2, Math.abs(s.lucro) / maior * 100).toFixed(0) + '%"></i><b>' + br(s.lucro) + '</b></div>'; }).join('') + '</section></div>' +
         '<section class="inteira"><h2>Dias lançados</h2><p class="nota">' + r.dias.length + (r.dias.length === 1 ? ' dia' : ' dias') + ' no mês. Cada dia paga uma parte do seguro, do IPVA e das outras despesas fixas. Toque em um dia para ver se compensou.</p><ul class="linhas">' +
-        r.dias.slice().reverse().map(function (d) { return '<li><a href="#resultado" data-ver="' + d.data + '"><span>' + diaCurto(d.data) + '<br><span class="nota">' + { compensou: 'Compensou', abaixo: 'Abaixo da meta', prejuizo: 'Prejuízo', 'sem-horas': 'Sem horas lançadas' }[Conta.veredito(d, c.meta)] + ', ' + num(d.km) + ' km</span></span><b>' + br(d.lucro) + '</b></a></li>'; }).join('') + '</ul></section>';
+        r.dias.slice().reverse().map(function (d) { return '<li><a href="#resultado" data-ver="' + d.data + '"><span>' + diaCurto(d.data) + '<br><span class="nota">' + { compensou: 'Compensou', abaixo: 'Abaixo da meta', prejuizo: 'Prejuízo' }[Conta.veredito(d, c.metaDia)] + ', ' + num(d.km) + ' km<br>Entrou ' + br(d.entrou) + ', custo ' + br(d.custo) + '</span></span><b>' + br(d.lucro) + '</b></a></li>'; }).join('') + '</ul></section>';
       var dias = dados.ultimaCopia ? (new Date(hoje()) - new Date(dados.ultimaCopia)) / 864e5 : 99;
       if (!PREVIA && !dados.exemplo && dados.dias.length >= 5 && dias > 30) corpo += '<section class="inteira cartao"><strong>Guarde uma cópia dos seus dados.</strong><p>Eles ficam só neste aparelho e somem se o navegador for limpo.</p><button type="button" data-acao="exportar">Exportar cópia</button></section>';
     } else corpo = '<section><a class="botao forte" href="#dia" data-dia="' + (mesAberto === atual ? hoje() : mesAberto + '-01') + '">Lançar um dia</a></section>';
@@ -455,7 +511,7 @@
     var d = vazio(), km = 41200, h = new Date();
     d.exemplo = true;
     d.carro = { tipo: 'cars', marca: 'GM - Chevrolet', modelo: 'ONIX HATCH 1.0 12V Flex 5p Mec.', ano: '2023', preco: '64138', mes: 'dezembro de 2026', anoComparado: '2022', precoComparado: '61185', fabricacao: '2022', cidade: 'São Paulo', modeloRegra: '',
-      consumo: '12', precoLitro: '6,20', kmMes: '4.000', diasMes: '22', meta: '20', custos: { manutencao: { valor: '480', per: 'mes' }, seguro: { valor: '220', per: 'mes' }, ipva: { valor: '2.760', per: 'ano' }, perda: { valor: '2.953', per: 'ano' }, parcela: { valor: '', per: 'mes' } }, extras: [] };
+      consumo: '12', precoLitro: '6,20', kmMes: '4.000', diasMes: '22', metaDia: '160', metaDiaMax: '240', custos: { manutencao: { valor: '480', per: 'mes' }, seguro: { valor: '220', per: 'mes' }, ipva: { valor: '2.760', per: 'ano' }, perda: { valor: '2.953', per: 'ano' }, parcela: { valor: '', per: 'mes' } }, extras: [] };
     for (var i = 45; i >= 0; i--) {
       var x = new Date(h.getFullYear(), h.getMonth(), h.getDate() - i, 12), s = x.getDay();
       if (s === 0 || s === 3) continue;
@@ -500,8 +556,15 @@
     var b = e.target.closest('[data-acao]'), d = e.target.closest('[data-dia]');
     var ver = e.target.closest('[data-ver]');
     if (d) { dataAberta = d.dataset.dia; }
+    irParaMeta = !!e.target.closest('[data-meta]');
     if (ver) { e.preventDefault(); diaVisto = ver.dataset.ver; modo = 'dia'; telaResultado(); window.scrollTo(0, 0); }
     if (b && !b.disabled) acoes[b.dataset.acao](b);
+  });
+  ['pointerdown', 'pointermove'].forEach(function (t) {
+    document.addEventListener(t, function (e) {
+      var caixa = e.target.closest && e.target.closest('.colunas');
+      if (caixa) lerColuna(caixa, e.clientX);
+    });
   });
   document.addEventListener('submit', function (e) {
     e.preventDefault();

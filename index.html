@@ -81,6 +81,28 @@ header input{width:auto;color-scheme:light}
 .abas button[aria-pressed=true]{background:#fff;color:var(--azul)}
 .abas button:focus-visible{outline-offset:-4px;box-shadow:none}
 .semana.larga{grid-template-columns:104px minmax(0,1fr) auto}
+.velocimetro{justify-items:center;text-align:center}
+.velocimetro h2{justify-self:start}
+.velocimetro svg{display:block;width:100%;max-width:340px;margin:0 auto}
+.velocimetro text{font:600 14px Barlow,system-ui,sans-serif;fill:var(--tinta)}
+.velocimetro .num{font-size:40px}
+.velocimetro .botao{width:100%;margin-top:6px}
+.bom{color:#11652f}.ruim{color:#b3261e}
+h3{margin:0;font-size:16px}
+.legenda{display:flex;gap:18px;font-size:15px}
+.legenda span{display:flex;align-items:center;gap:7px}
+.legenda i{width:14px;height:14px;border-radius:4px}
+i.custo{background:#7f8cab}i.lucro{background:#2a5fd0}i.falta{background:#d9482b}
+.dias{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 8px}
+.escala{display:flex;flex-direction:column;justify-content:space-between;text-align:right;font-size:13px;line-height:1;color:var(--cinza);margin:-6px 0}
+.colunas{display:flex;height:200px;border-bottom:1px solid var(--cinza);background:linear-gradient(var(--linha),var(--linha)) 0 0/100% 1px no-repeat,linear-gradient(var(--linha),var(--linha)) 0 50%/100% 1px no-repeat;touch-action:pan-y;cursor:pointer}
+.colunas div{flex:1 1 0;display:flex;flex-direction:column;justify-content:flex-end;align-items:center}
+.colunas div.ativa{background:#ffe08a}
+.colunas i{display:block;width:calc(100% - 2px);max-width:22px;border-top:2px solid #fff;background-clip:padding-box;flex:none}
+.colunas i:first-child{border-top:0;border-radius:4px 4px 0 0}
+.eixo{grid-column:2;display:flex;font-size:13px;color:var(--cinza)}
+.eixo span{flex:1 1 0;display:flex;justify-content:center;white-space:nowrap}
+.leitura{background:var(--claro);border-radius:14px;padding:14px 16px;min-height:108px;display:grid;gap:6px;align-content:center}
 dialog{border:0;border-radius:18px;padding:22px;max-width:min(420px,calc(100vw - 32px));color:inherit}
 dialog::backdrop{background:#10182b99}
 dialog p{margin-bottom:18px;font-size:17px}

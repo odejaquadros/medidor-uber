@@ -29,7 +29,8 @@ node --test testes/testes.js
 - **Manutenção e perda de valor:** valor por ano ÷ km por ano × km do dia.
 - **Perda de valor:** diferença entre o preço FIPE do carro e o do mesmo modelo um ano mais velho. É uma estimativa, e o motorista pode mudar.
 - **Seguro, IPVA e outros custos fixos:** valor do mês ÷ dias de trabalho no mês.
-- **Compensou:** lucro por hora igual ou maior que a meta do motorista.
+- **Compensou:** lucro do dia igual ou maior que o mínimo da meta. No mês, vale a média por dia trabalhado. O velocímetro fica vermelho abaixo do mínimo e verde do mínimo para cima; o máximo é opcional.
+- **Gráfico dia a dia:** custo mais lucro é igual ao que entrou no dia. Em dia de prejuízo, a parte vermelha é o custo que passou do ganho.
 
 Mudar o carro ou os custos recalcula também os dias já lançados.
 

@@ -102,10 +102,11 @@ var Conta = (function () {
     }
     itens = itens.filter(function (i) { return i.valor > 0; });
     var custo = itens.reduce(function (t, i) { return t + i.valor; }, 0);
-    return medias({ data: d.data, km: km, horas: horas, entrou: entrou, itens: itens, custo: custo, lucro: entrou - custo });
+    return medias({ data: d.data, km: km, horas: horas, entrou: entrou, itens: itens, custo: custo, lucro: entrou - custo, trabalhados: trabalhou(d) ? 1 : 0 });
   }
 
   function medias(r) {
+    r.porDia = r.trabalhados > 0 ? r.lucro / r.trabalhados : null;
     r.porHora = r.horas > 0 ? r.lucro / r.horas : null;
     r.porKm = r.km > 0 ? r.lucro / r.km : null;
     r.custoKm = r.km > 0 ? r.custo / r.km : null;
@@ -115,7 +116,7 @@ var Conta = (function () {
   function semana(data) { return Math.min(4, Math.floor((Number(data.slice(8, 10)) - 1) / 7)); }
 
   function mes(carro, dias, aaaamm) {
-    var r = { km: 0, horas: 0, entrou: 0, custo: 0, lucro: 0, itens: [], semanas: [], dias: [] };
+    var r = { km: 0, horas: 0, entrou: 0, custo: 0, lucro: 0, itens: [], semanas: [], dias: [], trabalhados: 0 };
     var ultimo = new Date(Number(aaaamm.slice(0, 4)), Number(aaaamm.slice(5, 7)), 0).getDate();
     for (var i = 0; i * 7 < ultimo; i++) {
       r.semanas.push({ de: i * 7 + 1, ate: Math.min(ultimo, i * 7 + 7), lucro: 0, dias: 0 });
@@ -129,18 +130,23 @@ var Conta = (function () {
       });
       var s = r.semanas[semana(d.data)];
       s.lucro += x.lucro; s.dias++;
-      r.dias.push(x);
+      r.dias.push(x); r.trabalhados += x.trabalhados;
     });
     r.itens.sort(function (a, b) { return b.valor - a.valor; });
     return medias(r);
   }
 
-  // 'sem-dados', 'prejuizo', 'abaixo' (lucro menor que a meta), 'sem-horas' ou 'compensou'.
+  // 'sem-dados', 'prejuizo', 'abaixo' ou 'compensou'. No mês, vale a média por dia trabalhado.
   function veredito(r, meta) {
     if (r.dias && !r.dias.length) return 'sem-dados';
     if (r.lucro <= 0) return 'prejuizo';
-    if (r.porHora === null) return 'sem-horas';
-    return r.porHora >= numero(meta) ? 'compensou' : 'abaixo';
+    return faixa(r.porDia, meta) === 'abaixo' ? 'abaixo' : 'compensou';
+  }
+
+  // Posição do lucro por dia na meta, em reais inteiros para bater com o valor mostrado na tela. O máximo é opcional.
+  function faixa(porDia, min, max) {
+    var c = function (v) { return Math.round(numero(v)); }, v = Math.round(porDia);
+    return v < c(min) ? 'abaixo' : c(max) > 0 && v > c(max) ? 'acima' : 'dentro';
   }
 
   function faltando(carro) {
@@ -170,6 +176,6 @@ var Conta = (function () {
   }
 
   return { numero: numero, kmDoDia: kmDoDia, consumoReal: consumoReal, consumo: consumo, precoLitro: precoLitro,
-    porKm: porKm, anual: anual, custoAno: custoAno, oficina: oficina, estimativas: estimativas, estimados: estimados, dia: dia, mes: mes, veredito: veredito, faltando: faltando };
+    porKm: porKm, anual: anual, faixa: faixa, custoAno: custoAno, oficina: oficina, estimativas: estimativas, estimados: estimados, dia: dia, mes: mes, veredito: veredito, faltando: faltando };
 })();
 if (typeof module !== 'undefined') module.exports = Conta;

@@ -40,6 +40,24 @@ var Conta = (function () {
     return numero(u.pago) / numero(u.litros);
   }
 
+  // Cada despesa guarda o valor e se ele é por mês ou por ano.
+  function anual(custo) { return custo ? numero(custo.valor) * (custo.per === 'mes' ? 12 : 1) : 0; }
+  function custoAno(carro, nome) { return anual(carro.custos && carro.custos[nome]); }
+
+  // Oficina: o dia paga uma reserva por km. O gasto lançado sai dessa reserva, para um jogo
+  // de pneus não transformar um dia bom em prejuízo. Sem reserva, o gasto pesa no dia.
+  function gastosDoDia(carro, d) {
+    var reserva = custoAno(carro, 'manutencao') > 0;
+    return (d.gastos || []).filter(function (g) { return numero(g.valor) > 0 && !(reserva && g.tipo === 'Manutenção'); });
+  }
+  function oficina(carro, dias) {
+    return dias.reduce(function (r, d) {
+      r.reservado += kmDoDia(d) * porKm(custoAno(carro, 'manutencao'), carro);
+      (d.gastos || []).forEach(function (g) { if (g.tipo === 'Manutenção') r.gasto += numero(g.valor); });
+      return r;
+    }, { reservado: 0, gasto: 0 });
+  }
+
   function porKm(valorAno, carro) {
     var kmAno = numero(carro.kmMes) * 12;
     return kmAno > 0 ? numero(valorAno) / kmAno : 0;
@@ -48,12 +66,12 @@ var Conta = (function () {
   // Custos fixos, por mês.
   function fixos(carro) {
     var lista = [
-      { nome: 'Seguro', valor: numero(carro.seguroAno) / 12 },
-      { nome: 'IPVA e licenciamento', valor: numero(carro.ipvaAno) / 12 },
-      { nome: 'Parcela ou aluguel', valor: numero(carro.parcelaMes) }
+      { nome: 'Seguro', valor: custoAno(carro, 'seguro') / 12 },
+      { nome: 'IPVA e licenciamento', valor: custoAno(carro, 'ipva') / 12 },
+      { nome: 'Parcela ou aluguel', valor: custoAno(carro, 'parcela') / 12 }
     ];
     (carro.extras || []).forEach(function (e) {
-      lista.push({ nome: e.nome || 'Outro custo', valor: numero(e.valor) });
+      lista.push({ nome: e.nome || 'Outro custo', valor: anual(e) / 12 });
     });
     return lista.filter(function (f) { return f.valor > 0; });
   }
@@ -71,16 +89,27 @@ var Conta = (function () {
     var itens = [
       { nome: 'Passe da Uber e da 99', valor: numero(d.passeUber) + numero(d.passe99) },
       { nome: 'Combustível', valor: c > 0 ? km / c * precoLitro(carro, dias, d.data) : 0 },
-      { nome: 'Manutenção', valor: km * porKm(carro.manutencaoAno, carro) },
-      { nome: 'Perda de valor do carro', valor: km * porKm(carro.perdaAno, carro) }
+      { nome: 'Manutenção', valor: km * porKm(custoAno(carro, 'manutencao'), carro) },
+      { nome: 'Perda de valor do carro', valor: km * porKm(custoAno(carro, 'perda'), carro) }
     ];
+    gastosDoDia(carro, d).forEach(function (g) {
+      var j = itens.filter(function (i) { return i.nome === g.tipo; })[0];
+      if (j) j.valor += numero(g.valor); else itens.push({ nome: g.tipo, valor: numero(g.valor) });
+    });
     if (trabalhou(d)) {
       var div = divisorFixos(carro, dias, d.data);
       fixos(carro).forEach(function (f) { itens.push({ nome: f.nome, valor: f.valor / div }); });
     }
     itens = itens.filter(function (i) { return i.valor > 0; });
     var custo = itens.reduce(function (t, i) { return t + i.valor; }, 0);
-    return { data: d.data, km: km, horas: horas, entrou: entrou, itens: itens, custo: custo, lucro: entrou - custo };
+    return medias({ data: d.data, km: km, horas: horas, entrou: entrou, itens: itens, custo: custo, lucro: entrou - custo });
+  }
+
+  function medias(r) {
+    r.porHora = r.horas > 0 ? r.lucro / r.horas : null;
+    r.porKm = r.km > 0 ? r.lucro / r.km : null;
+    r.custoKm = r.km > 0 ? r.custo / r.km : null;
+    return r;
   }
 
   function semana(data) { return Math.min(4, Math.floor((Number(data.slice(8, 10)) - 1) / 7)); }
@@ -103,15 +132,12 @@ var Conta = (function () {
       r.dias.push(x);
     });
     r.itens.sort(function (a, b) { return b.valor - a.valor; });
-    r.porHora = r.horas > 0 ? r.lucro / r.horas : null;
-    r.porKm = r.km > 0 ? r.lucro / r.km : null;
-    r.custoKm = r.km > 0 ? r.custo / r.km : null;
-    return r;
+    return medias(r);
   }
 
   // 'sem-dados', 'prejuizo', 'abaixo' (lucro menor que a meta), 'sem-horas' ou 'compensou'.
   function veredito(r, meta) {
-    if (!r.dias.length) return 'sem-dados';
+    if (r.dias && !r.dias.length) return 'sem-dados';
     if (r.lucro <= 0) return 'prejuizo';
     if (r.porHora === null) return 'sem-horas';
     return r.porHora >= numero(meta) ? 'compensou' : 'abaixo';
@@ -119,14 +145,31 @@ var Conta = (function () {
 
   function faltando(carro) {
     var f = [];
-    if (!numero(carro.manutencaoAno)) f.push('manutenção');
-    if (!numero(carro.perdaAno)) f.push('perda de valor');
-    if (!numero(carro.seguroAno)) f.push('seguro');
-    if (!numero(carro.ipvaAno)) f.push('IPVA');
+    if (!custoAno(carro, 'manutencao')) f.push('manutenção');
+    if (custoAno(carro, 'parcela')) return f; // Alugado: seguro, IPVA e perda ficam com a locadora.
+    if (!custoAno(carro, 'perda')) f.push('perda de valor');
+    if (!custoAno(carro, 'seguro')) f.push('seguro');
+    if (!custoAno(carro, 'ipva')) f.push('IPVA');
+    return f;
+  }
+
+  // Pontos de partida para quem ainda não sabe os valores. Faixas publicadas em 2026: manutenção com pneus de
+  // R$ 320 a R$ 750 por mês, seguro para aplicativo de R$ 220 a R$ 500 por mês, IPVA de 1,5% a 4% da FIPE.
+  function estimativas(tipo, preco) {
+    if (tipo !== 'cars') return { uso: {}, custos: {} };
+    return { uso: { consumo: '10', kmMes: '4.000' }, custos: {
+      manutencao: { valor: '500', per: 'mes' }, seguro: { valor: '300', per: 'mes' },
+      ipva: preco > 0 ? { valor: String(Math.round(preco * 0.03)), per: 'ano' } : null } };
+  }
+  function estimados(carro, dias) {
+    var nomes = { manutencao: 'manutenção', seguro: 'seguro', ipva: 'IPVA' }, f = [];
+    if (carro.est && carro.est.consumo && !consumoReal(dias)) f.push('consumo');
+    if (carro.est && carro.est.kmMes) f.push('km por mês');
+    Object.keys(nomes).forEach(function (k) { var c = carro.custos && carro.custos[k]; if (c && c.est && numero(c.valor) > 0) f.push(nomes[k]); });
     return f;
   }
 
   return { numero: numero, kmDoDia: kmDoDia, consumoReal: consumoReal, consumo: consumo, precoLitro: precoLitro,
-    porKm: porKm, dia: dia, mes: mes, veredito: veredito, faltando: faltando };
+    porKm: porKm, anual: anual, custoAno: custoAno, oficina: oficina, estimativas: estimativas, estimados: estimados, dia: dia, mes: mes, veredito: veredito, faltando: faltando };
 })();
 if (typeof module !== 'undefined') module.exports = Conta;

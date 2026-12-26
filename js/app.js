@@ -5,9 +5,11 @@
   var PREVIA = !!window.PREVIA; // Prévia sem internet: não consulta a FIPE, não instala e não baixa arquivos.
   var CHAVE = 'medidor-lucro-v1', RASCUNHO = 'medidor-lucro-rascunho';
   var CORES = ['#10182b', '#e4572e', '#55607a', '#ffc91f', '#8791a8', '#b4bccd', '#7b4fa3', '#1c8c9c'];
+  var TIPOS_GASTO = ['Lavagem', 'Alimentação', 'Pedágio sem reembolso', 'Estacionamento', 'Manutenção', 'Multa', 'Outro gasto'];
+  var DESPESAS = { manutencao: 'mes', seguro: 'mes', ipva: 'ano', perda: 'ano', parcela: 'mes' };
   var CAMPOS_DIA = ['uber', 'outros', 'passeUber', 'passe99', 'km1', 'km2', 'horas', 'litros', 'pago'];
   var tela = document.getElementById('tela'), aviso = document.getElementById('aviso');
-  var n = Conta.numero, dados = ler(), dataAberta = null, mesAberto = null, picker = {}, convite = null;
+  var n = Conta.numero, dados = ler(), dataAberta = null, mesAberto = null, diaVisto = null, modo = null, picker = {}, convite = null;
 
   // ---------- Dados ----------
   function vazio() { return { versao: 1, carro: null, dias: [], ultimaCopia: null, exemplo: false }; }
@@ -18,9 +20,17 @@
     if (d.carro && typeof d.carro === 'object') {
       r.carro = {};
       ['tipo', 'marca', 'modelo', 'ano', 'preco', 'mes', 'anoComparado', 'precoComparado', 'fabricacao', 'cidade', 'modeloRegra', 'consumo', 'precoLitro',
-        'kmMes', 'diasMes', 'meta', 'manutencaoAno', 'perdaAno', 'seguroAno', 'ipvaAno', 'parcelaMes'].forEach(function (k) { r.carro[k] = texto(d.carro[k], 120); });
+        'kmMes', 'diasMes', 'meta'].forEach(function (k) { r.carro[k] = texto(d.carro[k], 120); });
+      r.carro.est = { consumo: !!(d.carro.est && d.carro.est.consumo === true), kmMes: !!(d.carro.est && d.carro.est.kmMes === true) };
+      r.carro.custos = {};
+      Object.keys(DESPESAS).forEach(function (k) {
+        var c = d.carro.custos && d.carro.custos[k];
+        // Cópias da primeira versão guardavam manutencaoAno, seguroAno, ipvaAno, perdaAno e parcelaMes.
+        if (!c) c = { valor: d.carro[k + (k === 'parcela' ? 'Mes' : 'Ano')], per: k === 'parcela' ? 'mes' : 'ano' };
+        r.carro.custos[k] = { valor: texto(c.valor, 20), per: c.per === 'mes' || c.per === 'ano' ? c.per : DESPESAS[k], est: c.est === true };
+      });
       r.carro.extras = (Array.isArray(d.carro.extras) ? d.carro.extras : []).slice(0, 30).map(function (e) {
-        return { nome: texto(e && e.nome, 40), valor: texto(e && e.valor, 20) };
+        return { nome: texto(e && e.nome, 40), valor: texto(e && e.valor, 20), per: e && e.per === 'ano' ? 'ano' : 'mes' };
       });
     }
     d.dias.forEach(function (x) {
@@ -28,11 +38,17 @@
       vistos[x.data] = 1;
       var y = { data: x.data };
       CAMPOS_DIA.forEach(function (k) { y[k] = texto(x[k], 20); });
+      y.gastos = limparGastos(x.gastos);
       r.dias.push(y);
     });
     r.ultimaCopia = dataValida(d.ultimaCopia) ? d.ultimaCopia : null;
     r.exemplo = d.exemplo === true;
     return r;
+  }
+  function limparGastos(l) {
+    return (Array.isArray(l) ? l : []).slice(0, 20).map(function (g) {
+      return { tipo: g && TIPOS_GASTO.indexOf(g.tipo) >= 0 ? g.tipo : 'Outro gasto', valor: texto(g && g.valor, 20) };
+    }).filter(function (g) { return g.valor; });
   }
   function dataValida(t) {
     if (typeof t !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(t)) return false;
@@ -75,6 +91,12 @@
       opcoes.map(function (o) { var v = o.code == null ? o : o.code, t = o.name == null ? o : o.name;
         return '<option value="' + esc(v) + '"' + (String(v) === String(valor) ? ' selected' : '') + '>' + esc(t) + '</option>'; }).join('') + '</select></label>';
   }
+  // Despesa com a escolha "por mês" ou "por ano" ao lado do valor.
+  function despesa(id, rotulo, dica, c) {
+    return '<div class="campo"><label for="' + id + '"><span>' + rotulo + (c.est ? ' <span class="etiqueta">estimativa</span>' : '') + '</span>' + (dica ? '<small>' + dica + '</small>' : '') + '</label><div class="com-periodo"><span class="caixa"><span>R$</span><input id="' + id + '" name="' + id +
+      '" inputmode="decimal" autocomplete="off" maxlength="14" value="' + esc(c.valor) + '"></span><select id="' + id + '-per" name="' + id + '-per" aria-label="' + rotulo + ': por mês ou por ano"><option value="mes"' + (c.per === 'mes' ? ' selected' : '') + '>por mês</option><option value="ano"' + (c.per === 'ano' ? ' selected' : '') + '>por ano</option></select></div><p class="nota" data-igual="' + id + '">' + igual(c) + '</p></div>';
+  }
+  function igual(c) { return n(c.valor) > 0 ? 'Dá ' + (c.per === 'ano' ? br(n(c.valor) / 12) + ' por mês.' : br(n(c.valor) * 12) + ' por ano.') : ''; }
   function linha(nome, sub, valor) { return '<li><div>' + '<div><strong>' + nome + '</strong></div>' + (sub ? '<div class="nota">' + sub + '</div>' : '') + '</div><b>' + valor + '</b></li>'; }
   function topo(titulo, extra) { return '<header><div>' + '<h1>' + titulo + '</h1>' + (extra || '') + '</div></header>'; }
   function avisar(t, botao, acao) {
@@ -104,8 +126,8 @@
         '<p class="nota">Seus dados ficam só neste aparelho. Ninguém mais recebe o que você digita.</p></section>' + instalar() + copia() + '</main>';
       return;
     }
-    var real = Conta.consumoReal(dados.dias), perda = n(c.perdaAno);
-    var extras = c.extras.filter(function (e) { return n(e.valor) > 0; }).map(function (e) { return linha(esc(e.nome || 'Outro custo'), '', br(n(e.valor)) + ' por mês'); }).join('');
+    var real = Conta.consumoReal(dados.dias), perda = Conta.custoAno(c, 'perda'), ano = function (k) { return Conta.custoAno(c, k); }, est = function (k) { return c.custos[k].est ? 'Estimativa. ' : ''; };
+    var extras = c.extras.filter(function (e) { return n(e.valor) > 0; }).map(function (e) { return linha(esc(e.nome || 'Outro custo'), '', br(Conta.anual(e) / 12) + ' por mês'); }).join('');
     var falta = '<span class="nota">Não informado</span>';
     tela.innerHTML = topo('Meu carro', '<div class="placa"><div>' + esc(c.modelo) + '</div><div class="num">' + esc(apelido(c)) + '</div></div><a class="botao" href="#carro-escolher">Trocar de carro</a>') +
       '<main class="duas">' + faixaExemplo() +
@@ -113,14 +135,18 @@
       '</div><a class="botao" href="#carro-custos">Ajustar</a></div>' +
       (c.preco ? '<p class="nota">Preço FIPE de ' + esc(c.mes) + ': ' + br(n(c.preco)) + '.' + (c.precoComparado ? ' O mesmo carro, ano ' + esc(c.anoComparado) + ': ' + br(n(c.precoComparado)) + '.' : '') + ' Carro muito rodado costuma perder mais.</p>' : '') + '</section>' +
       '<section><h2>Uso e custos</h2><ul class="linhas">' +
-      linha('Consumo médio', real ? 'Calculado pelos abastecimentos' : 'O que você informou', num(Conta.consumo(c, dados.dias), 1) + ' km/l') +
-      linha('Km por mês', 'Tudo o que o carro roda', num(n(c.kmMes)) + ' km') +
-      linha('Manutenção', 'Pneus, óleo, freios e revisão', n(c.manutencaoAno) ? br(Conta.porKm(c.manutencaoAno, c), 2) + ' por km' : falta) +
-      linha('Seguro', n(c.seguroAno) ? br(n(c.seguroAno)) + ' por ano' : '', n(c.seguroAno) ? br(n(c.seguroAno) / 12) + ' por mês' : falta) +
-      linha('IPVA e licenciamento', n(c.ipvaAno) ? br(n(c.ipvaAno)) + ' por ano' : '', n(c.ipvaAno) ? br(n(c.ipvaAno) / 12) + ' por mês' : falta) +
-      linha('Parcela ou aluguel', '', n(c.parcelaMes) ? br(n(c.parcelaMes)) + ' por mês' : 'R$ 0') + extras + '</ul><a class="botao" href="#carro-custos">Editar uso e custos</a></section>' +
+      linha('Consumo médio', real ? 'Calculado pelos abastecimentos' : c.est.consumo ? 'Estimativa' : 'O que você informou', num(Conta.consumo(c, dados.dias), 1) + ' km/l') +
+      linha('Km por mês', c.est.kmMes ? 'Estimativa' : 'Tudo o que o carro roda', num(n(c.kmMes)) + ' km') +
+      linha('Manutenção', est('manutencao') + (ano('manutencao') ? br(Conta.porKm(ano('manutencao'), c), 2) + ' por km' : ''), ano('manutencao') ? br(ano('manutencao') / 12) + ' por mês' : falta) +
+      linha('Seguro', est('seguro') + (ano('seguro') ? br(ano('seguro')) + ' por ano' : ''), ano('seguro') ? br(ano('seguro') / 12) + ' por mês' : falta) +
+      linha('IPVA e licenciamento', est('ipva') + (ano('ipva') ? br(ano('ipva')) + ' por ano' : ''), ano('ipva') ? br(ano('ipva') / 12) + ' por mês' : falta) +
+      linha('Parcela ou aluguel', '', ano('parcela') ? br(ano('parcela') / 12) + ' por mês' : 'R$ 0') + extras + '</ul><a class="botao" href="#carro-custos">Editar uso e custos</a>' + reserva() + '</section>' +
       (MOSTRAR_CATEGORIAS && c.tipo !== 'motorcycles' ? '<section><h2>Categorias da Uber</h2><p>Veja se o carro deixa de atender às regras do Comfort ou do Black.</p><a class="botao" href="#categorias">Ver categorias</a></section>' : '') +
       instalar() + copia() + '</main>';
+  }
+  function reserva() {
+    var o = Conta.oficina(dados.carro, dados.dias);
+    return o.gasto > 0 && o.reservado > 0 ? '<p class="cartao">Oficina: você já reservou ' + br(o.reservado) + ' nos dias rodados e gastou ' + br(o.gasto) + '.' + (o.gasto > o.reservado ? ' Se isso continuar, aumente o valor da manutenção.' : '') + '</p>' : '';
   }
   function apelido(c) { return (c.modelo.split(' ')[0] || 'Carro').slice(0, 12).toUpperCase() + (c.ano ? ' ' + c.ano : ''); }
   function faixaExemplo() {
@@ -183,6 +209,18 @@
   }
   function usarCarro(novo) {
     var velho = dados.carro || { extras: [], diasMes: '22', meta: '20' };
+    var e = Conta.estimativas(novo.tipo, n(novo.preco)), custos = Object.assign({}, velho.custos), perda = novo.perda;
+    delete novo.perda;
+    // Estimativa só onde o motorista ainda não informou nada.
+    ['manutencao', 'seguro', 'ipva'].forEach(function (k) {
+      var tem = custos[k] && n(custos[k].valor) > 0 && !custos[k].est;
+      if (!tem) custos[k] = e.custos[k] ? Object.assign({ est: true }, e.custos[k]) : { valor: '', per: DESPESAS[k] };
+    });
+    custos.perda = { valor: perda, per: 'ano' };
+    novo.custos = custos;
+    novo.est = { consumo: !!e.uso.consumo, kmMes: !!e.uso.kmMes && (!n(velho.kmMes) || !!(velho.est && velho.est.kmMes)) };
+    novo.consumo = e.uso.consumo || '';
+    if (novo.est.kmMes) novo.kmMes = e.uso.kmMes;
     var c = limpar({ versao: 1, dias: [], carro: Object.assign({}, velho, { preco: '', mes: '', anoComparado: '', precoComparado: '', fabricacao: '', modeloRegra: '' }, novo) }).carro;
     if (MOSTRAR_CATEGORIAS && c.tipo === 'cars') c.modeloRegra = Categorias.sugerir(c.modelo);
     dados.carro = c;
@@ -191,34 +229,46 @@
 
   // ---------- Custos ----------
   function telaCustos() {
-    var c = dados.carro;
+    var c = dados.carro, k = c.custos, marca = function (e) { return e ? ' <span class="etiqueta">estimativa</span>' : ''; };
+    var tem = c.est.consumo || c.est.kmMes || Object.keys(k).some(function (x) { return k[x].est; });
     tela.innerHTML = topo('Uso e custos', '<p>' + esc(c.modelo) + '</p>') + '<main class="estreita"><form data-form="custos">' +
-      '<h2>Uso</h2><div class="par">' + campo('consumo', 'Consumo', 'km/l', c.consumo, '', '12') + campo('precoLitro', 'Preço do litro', 'R$', c.precoLitro) + '</div>' +
-      '<div class="par">' + campo('kmMes', 'Km por mês', 'km', c.kmMes, 'Tudo o que ele roda') + campo('diasMes', 'Dias de trabalho', 'dias', c.diasMes, 'Em um mês comum') + '</div>' +
-      campo('meta', 'Sua meta por hora', 'R$', c.meta, 'Quanto precisa sobrar por hora para valer a pena. Comece com R$ 20 e ajuste.') +
-      '<h2>Custos por ano</h2>' + campo('manutencaoAno', 'Manutenção', 'R$', c.manutencaoAno, 'Pneus, óleo, freios e revisão') + '<div class="par">' + campo('seguroAno', 'Seguro', 'R$', c.seguroAno) + campo('ipvaAno', 'IPVA e licenciamento', 'R$', c.ipvaAno) + '</div>' +
-      campo('perdaAno', 'Perda de valor', 'R$', c.perdaAno, 'Se o carro é alugado, deixe zero') +
-      '<h2>Custos por mês</h2>' + campo('parcelaMes', 'Parcela ou aluguel do carro', 'R$', c.parcelaMes) +
-      '<div id="extras"></div><button type="button" data-acao="mais-custo">Adicionar outro custo</button>' +
+      (tem ? '<p class="cartao">Não sabe algum valor? Deixe a estimativa e corrija quando descobrir. Só o preço do litro é obrigatório.</p>' : '') +
+      '<h2>Quanto ele roda e gasta</h2>' + campo('precoLitro', 'Preço do litro', 'R$', c.precoLitro, 'Depois, o app usa o preço do último abastecimento que você lançar.') +
+      campo('consumo', '<span>Consumo' + marca(c.est.consumo) + '</span>', 'km/l', c.consumo, 'Depois de três abastecimentos lançados, o app calcula sozinho.') +
+      '<div class="par">' + campo('kmMes', '<span>Km por mês' + marca(c.est.kmMes) + '</span>', 'km', c.kmMes, 'Tudo o que ele roda') + campo('diasMes', 'Dias de trabalho por mês', 'dias', c.diasMes) + '</div>' +
+      '<h2>Despesas do carro</h2><p class="nota">Digite o valor e escolha ao lado se ele é por mês ou por ano. O app faz a divisão. Carro alugado: deixe zero em seguro, IPVA e perda de valor.</p>' +
+      despesa('manutencao', 'Manutenção', 'Pneus, óleo, freios e revisão', k.manutencao) + despesa('seguro', 'Seguro', '', k.seguro) +
+      despesa('ipva', 'IPVA e licenciamento', k.ipva.est ? 'Estimado em 3% da FIPE. Vai de 1,5% a 4%, conforme o estado.' : '', k.ipva) + despesa('perda', 'Perda de valor', c.precoComparado ? 'Calculada pela FIPE' : 'Quanto o carro desvaloriza', k.perda) + despesa('parcela', 'Parcela ou aluguel do carro', '', k.parcela) +
+      '<div id="extras"></div><button type="button" data-acao="mais-custo">Adicionar outra despesa fixa</button>' +
+      '<p class="cartao">Lavagem, pedágio e alimentação não entram aqui. Lance cada gasto no dia em que ele acontecer, e o app vai somando.</p>' +
+      '<h2>Sua meta</h2>' + campo('meta', 'Quanto precisa sobrar por hora', 'R$', c.meta, 'É com esse valor que o app diz se o dia compensou.') +
       '<p class="erro" role="alert"></p><button class="forte">Salvar</button></form></main>';
     c.extras.forEach(maisCusto);
   }
   function maisCusto(e) {
     var caixa = document.getElementById('extras'), i = (maisCusto.i = (maisCusto.i || 0) + 1), d = document.createElement('div');
-    d.className = 'par'; d.style.marginBottom = '12px';
-    d.innerHTML = '<label for="en' + i + '">Nome<input id="en' + i + '" data-extra="nome" maxlength="40" placeholder="ex.: lavagem" value="' + esc(e.nome) + '"></label>' + campo('ev' + i, 'Por mês', 'R$', e.valor);
-    d.querySelector('#ev' + i).dataset.extra = 'valor';
+    d.className = 'extra';
+    d.innerHTML = '<label for="en' + i + '">Nome da despesa<input id="en' + i + '" data-extra="nome" maxlength="40" placeholder="ex.: internet do celular" value="' + esc(e.nome) + '"></label>' + despesa('ev' + i, 'Valor', '', { valor: e.valor, per: e.per || 'mes' });
     caixa.appendChild(d);
     return d;
   }
   function salvarCustos(f) {
-    var c = Object.assign({}, dados.carro), erro = f.querySelector('.erro');
-    ['consumo', 'precoLitro', 'kmMes', 'diasMes', 'meta', 'manutencaoAno', 'seguroAno', 'ipvaAno', 'perdaAno', 'parcelaMes'].forEach(function (k) { c[k] = f.elements[k].value.trim(); });
-    var falta = [['consumo', 'o consumo'], ['precoLitro', 'o preço do litro'], ['kmMes', 'os km por mês']].filter(function (x) { return !(n(c[x[0]]) > 0); })[0];
+    var c = Object.assign({}, dados.carro, { custos: {}, est: Object.assign({}, dados.carro.est) }), erro = f.querySelector('.erro');
+    ['consumo', 'precoLitro', 'kmMes', 'diasMes', 'meta'].forEach(function (k) {
+      var v = f.elements[k].value.trim();
+      if (c.est[k] && v !== c[k]) c.est[k] = false;
+      c[k] = v;
+    });
+    Object.keys(DESPESAS).forEach(function (k) {
+      var era = dados.carro.custos[k], novo = { valor: f.elements[k].value.trim(), per: f.elements[k + '-per'].value };
+      novo.est = era.est && novo.valor === era.valor && novo.per === era.per;
+      c.custos[k] = novo;
+    });
+    var falta = [['precoLitro', 'o preço do litro'], ['consumo', 'o consumo'], ['kmMes', 'os km por mês']].filter(function (x) { return !(n(c[x[0]]) > 0); })[0];
     if (falta) { erro.textContent = 'Informe ' + falta[1] + ' para o app calcular.'; f.elements[falta[0]].focus(); return; }
     if (n(c.diasMes) < 1 || n(c.diasMes) > 31) { erro.textContent = 'Os dias de trabalho vão de 1 a 31.'; f.elements.diasMes.focus(); return; }
-    c.extras = Array.prototype.map.call(f.querySelectorAll('#extras .par'), function (p) {
-      return { nome: p.querySelector('[data-extra=nome]').value.trim(), valor: p.querySelector('[data-extra=valor]').value.trim() };
+    c.extras = Array.prototype.map.call(f.querySelectorAll('#extras .extra'), function (p) {
+      return { nome: p.querySelector('[data-extra=nome]').value.trim(), valor: p.querySelector('.caixa input').value.trim(), per: p.querySelector('select').value };
     }).filter(function (e) { return e.nome || n(e.valor) > 0; });
     dados.carro = c;
     if (salvar()) { avisar('Custos salvos.'); location.hash = dados.dias.length ? '#carro' : '#dia'; }
@@ -228,7 +278,7 @@
   function pegarDia(data) { return dados.dias.filter(function (d) { return d.data === data; })[0]; }
   function novoDia(data) {
     var antes = dados.dias.filter(function (d) { return d.data < data && n(d.km2) > 0; }).sort(function (a, b) { return a.data < b.data ? 1 : -1; })[0];
-    var d = { data: data }; CAMPOS_DIA.forEach(function (k) { d[k] = ''; });
+    var d = { data: data, gastos: [] }; CAMPOS_DIA.forEach(function (k) { d[k] = ''; });
     if (antes) d.km1 = antes.km2;
     return d;
   }
@@ -238,7 +288,7 @@
     if (!dataAberta && r && dataValida(r.data)) dataAberta = r.data;
     dataAberta = dataAberta || hoje();
     d = Object.assign({}, pegarDia(dataAberta) || novoDia(dataAberta));
-    if (r && r.data === dataAberta) CAMPOS_DIA.forEach(function (k) { d[k] = texto(r[k], 20); });
+    if (r && r.data === dataAberta) { CAMPOS_DIA.forEach(function (k) { d[k] = texto(r[k], 20); }); d.gastos = limparGastos(r.gastos); }
     var existe = !!pegarDia(dataAberta);
     tela.innerHTML = '<form data-form="dia" style="gap:0"><header><div><div class="lado"><h1>' + (existe ? 'Editar o dia' : 'Lançar o dia') + '</h1><input type="date" id="data" aria-label="Data" max="' + hoje() + '" value="' + dataAberta + '"></div>' +
       '<div><p>Sobrou no dia</p><div class="num" id="lucro" style="font-size:clamp(48px,17vw,68px)"></div><p id="detalhe" style="margin-top:6px"></p></div></div></header><main class="duas">' + faixaExemplo() +
@@ -246,13 +296,23 @@
       '<section><h2>Quanto rodou</h2><div class="par">' + campo('km1', 'Km ao sair', 'km', d.km1) + campo('km2', 'Km ao voltar', 'km', d.km2) + campo('horas', 'Horas', 'h', d.horas) + '</div></section>' +
       '<section><h2>Pagou passe hoje?</h2><div class="par">' + campo('passeUber', 'Passe da Uber', 'R$', d.passeUber) + campo('passe99', 'Passe da 99', 'R$', d.passe99) + '</div><p class="nota">Se a taxa foi por viagem, deixe em branco e digite o ganho que você recebeu, já sem a taxa. Se o passe vale 72 horas, digite um terço do preço em cada dia.</p></section>' +
       '<section><h2>Abasteceu hoje?</h2><div class="par">' + campo('litros', 'Litros', 'l', d.litros) + campo('pago', 'Total pago', 'R$', d.pago) + '</div><p class="nota">O tanque serve para calcular o consumo e o preço do litro. No lucro do dia entra só o combustível gasto nos km rodados.</p></section>' +
+      '<section><h2>Outros gastos do dia</h2><p class="nota">Lavagem, alimentação, pedágio, oficina. Lance só quando acontecer: o mês vai somando.</p><div id="gastos"></div><button type="button" data-acao="mais-gasto">Adicionar gasto</button><p class="nota" id="nota-oficina"></p></section>' +
       '<section><h2>O que foi descontado</h2><ul class="linhas" id="descontos"></ul><p class="nota" id="divisao"></p></section>' +
       '<section><p class="erro" role="alert"></p><button class="forte">Salvar o dia</button>' + (existe ? '<button type="button" data-acao="apagar-dia">Apagar este dia</button>' : '') + '</section></main></form>';
+    (d.gastos || []).forEach(maisGasto);
     contaDia();
+  }
+  function maisGasto(g) {
+    var i = (maisGasto.i = (maisGasto.i || 0) + 1), d = document.createElement('div');
+    d.className = 'gasto';
+    d.innerHTML = '<select id="gt' + i + '" aria-label="Tipo do gasto">' + TIPOS_GASTO.map(function (t) { return '<option' + (t === g.tipo ? ' selected' : '') + '>' + t + '</option>'; }).join('') + '</select><span class="caixa"><span>R$</span><input id="gv' + i + '" aria-label="Valor do gasto" inputmode="decimal" autocomplete="off" maxlength="14" value="' + esc(g.valor) + '"></span><button type="button" data-acao="tirar-gasto" aria-label="Tirar este gasto">×</button>';
+    document.getElementById('gastos').appendChild(d);
+    return d;
   }
   function lerDia() {
     var f = tela.querySelector('[data-form=dia]'), d = { data: dataAberta };
     CAMPOS_DIA.forEach(function (k) { d[k] = f.elements[k].value.trim(); });
+    d.gastos = Array.prototype.map.call(f.querySelectorAll('.gasto'), function (g) { return { tipo: g.querySelector('select').value, valor: g.querySelector('input').value.trim() }; });
     return d;
   }
   function contaDia() {
@@ -260,11 +320,14 @@
     document.getElementById('lucro').textContent = br(r.lucro);
     document.getElementById('detalhe').textContent = num(r.km) + ' km rodados' + (r.horas > 0 ? ', ' + br(r.lucro / r.horas, 2) + ' por hora' : '');
     document.getElementById('descontos').innerHTML = r.itens.map(function (i) { return '<li><span class="nome">' + esc(i.nome) + '</span><b>' + br(i.valor, 2) + '</b></li>'; }).join('') || '<li>Preencha o dia para ver os custos.</li>';
+    var usaReserva = Conta.custoAno(dados.carro, 'manutencao') > 0 && d.gastos.some(function (g) { return g.tipo === 'Manutenção'; });
+    document.getElementById('nota-oficina').textContent = usaReserva ? 'A manutenção não pesa toda neste dia: ela sai da reserva que o app desconta a cada km.' : '';
     document.getElementById('divisao').textContent = r.itens.length ? 'Seguro, IPVA e outros custos fixos são divididos pelos dias de trabalho no mês.' : '';
   }
   function salvarDia(f) {
     var d = lerDia(), erro = f.querySelector('.erro'), p = null;
-    if (!CAMPOS_DIA.some(function (k) { return k !== 'km1' && n(d[k]) > 0; })) p = ['uber', 'Preencha pelo menos os ganhos ou os km.'];
+    d.gastos = d.gastos.filter(function (g) { return n(g.valor) > 0; });
+    if (!d.gastos.length && !CAMPOS_DIA.some(function (k) { return k !== 'km1' && n(d[k]) > 0; })) p = ['uber', 'Preencha pelo menos os ganhos ou os km.'];
     else if (CAMPOS_DIA.some(function (k) { return n(d[k]) < 0; })) p = ['uber', 'Use só valores positivos.'];
     else if (n(d.km2) > 0 && !(n(d.km1) > 0)) p = ['km1', 'Informe o km ao sair.'];
     else if (n(d.km2) > 0 && n(d.km2) < n(d.km1)) p = ['km2', 'O km ao voltar está menor que o km ao sair.'];
@@ -275,7 +338,7 @@
     if (!(n(d.km2) > 0)) d.km1 = '';
     dados.dias = dados.dias.filter(function (x) { return x.data !== d.data; }).concat([d]);
     if (!salvar()) return;
-    guardarRascunho(null); mesAberto = d.data.slice(0, 7); dataAberta = null;
+    guardarRascunho(null); mesAberto = d.data.slice(0, 7); diaVisto = d.data; modo = 'dia'; dataAberta = null;
     avisar('Dia salvo.'); location.hash = '#resultado';
   }
   function pronto() {
@@ -288,29 +351,64 @@
   // ---------- Resultado ----------
   function telaResultado() {
     if (!pronto()) return;
+    if (!modo) modo = dados.dias.length ? 'dia' : 'mes';
+    if (modo === 'dia' && dados.dias.length) resultadoDia(); else resultadoMes();
+  }
+  function abas(m) {
+    return '<div class="abas" role="group" aria-label="Período">' + [['dia', 'Dia'], ['mes', 'Mês']].map(function (x) {
+      return '<button type="button" data-acao="modo" data-m="' + x[0] + '" aria-pressed="' + (m === x[0]) + '"' + (x[0] === 'dia' && !dados.dias.length ? ' disabled' : '') + '>' + x[1] + '</button>'; }).join('') + '</div>';
+  }
+  function passos(acao, texto, antes, depois, nome) {
+    return '<div class="lado" style="justify-content:flex-start"><button type="button" data-acao="' + acao + '" data-q="-1" aria-label="' + nome + ' anterior"' + (antes ? '' : ' disabled') + '>‹</button><strong>' + texto + '</strong><button type="button" data-acao="' + acao + '" data-q="1" aria-label="Próximo ' + nome.toLowerCase() + '"' + (depois ? '' : ' disabled') + '>›</button></div>';
+  }
+  function frases(r, periodo) {
+    var c = dados.carro, v = Conta.veredito(r, c.meta), hora = r.porHora === null ? '' : br(r.porHora, 2), meta = br(n(c.meta), 2);
+    return { v: v, titulo: { compensou: 'Compensou', abaixo: 'Abaixo da meta', prejuizo: 'Deu prejuízo', 'sem-horas': 'Sobrou ' + br(r.lucro), 'sem-dados': 'Nenhum dia lançado' }[v],
+      frase: { compensou: 'Sobraram ' + br(r.lucro) + ', ou ' + hora + ' por hora. Sua meta é ' + meta + '.', abaixo: 'Sobraram ' + br(r.lucro) + ', ou ' + hora + ' por hora. Sua meta é ' + meta + '.',
+        prejuizo: 'Os custos passaram dos ganhos em ' + br(-r.lucro) + '.', 'sem-horas': 'Lance as horas trabalhadas para comparar com a sua meta.', 'sem-dados': 'Lance um dia para ver o resultado ' + periodo + '.' }[v] };
+  }
+  function cabeca(passo, f, m) {
+    return topo('Resultado', abas(m) + passo + '<div><div class="num" style="font-size:46px">' + f.titulo + '</div><p style="margin-top:6px;font-size:17px">' + f.frase + '</p></div>');
+  }
+  function divisao(r, periodo) {
+    var partes = r.itens.slice().sort(function (a, b) { return b.valor - a.valor; }).map(function (i, k) { return { nome: i.nome, valor: i.valor, cor: CORES[k % CORES.length] }; });
+    if (r.lucro > 0) partes.unshift({ nome: 'Sobrou para você', valor: r.lucro, cor: '#0b3b9c', forte: true });
+    var falta = Conta.faltando(dados.carro), est = Conta.estimados(dados.carro, dados.dias);
+    return '<section><h2>' + (r.lucro > 0 ? 'Para onde foram os ' + br(r.entrou) : 'Custos ' + periodo) + '</h2><div class="barra" aria-hidden="true">' + partes.map(function (p) { return '<div style="flex:' + p.valor.toFixed(2) + ' 1 0;background:' + p.cor + '"></div>'; }).join('') + '</div><ul class="linhas">' +
+      partes.map(function (p) { return '<li><span class="cor" style="background:' + p.cor + '"></span><span class="nome">' + (p.forte ? '<strong>' : '') + esc(p.nome) + (p.forte ? '</strong>' : '') + '</span><b>' + br(p.valor) + '</b></li>'; }).join('') + '</ul>' +
+      (falta.length ? '<p class="cartao alerta">Ainda não entraram na conta: ' + falta.join(', ') + '. O lucro real pode ser menor.</p>' : '') +
+      (est.length ? '<div class="cartao"><p>A conta usa estimativas de: ' + est.join(', ') + '.</p><a class="botao" href="#carro-custos">Colocar meus valores</a></div>' : '') + '</section>';
+  }
+  function numeros(r) {
+    return '<section class="tres">' + [[r.porKm === null ? '-' : br(r.porKm, 2), 'lucro por km'], [r.custoKm === null ? '-' : br(r.custoKm, 2), 'custo por km'], [num(r.km), 'km em ' + num(r.horas, 1) + (r.horas === 1 ? ' hora' : ' horas')]].map(function (k) { return '<div><div class="num" style="font-size:28px">' + k[0] + '</div><p class="nota">' + k[1] + '</p></div>'; }).join('') + '</section>';
+  }
+  function datas() { return dados.dias.map(function (d) { return d.data; }).sort(); }
+  function resultadoDia() {
+    var l = datas(), i = l.indexOf(diaVisto);
+    if (i < 0) { i = l.length - 1; diaVisto = l[i]; }
+    var d = pegarDia(diaVisto), r = Conta.dia(dados.carro, dados.dias, d), m = Conta.mes(dados.carro, dados.dias, diaVisto.slice(0, 7)), f = frases(r, 'do dia'), compara = '';
+    if (r.porHora !== null && m.porHora !== null && m.dias.length > 1) {
+      var maior = Math.max(Math.abs(r.porHora), Math.abs(m.porHora), n(dados.carro.meta), 1);
+      compara = '<section><h2>Lucro por hora</h2>' + [['Este dia', r.porHora], ['Média do mês', m.porHora], ['Sua meta', n(dados.carro.meta)]].map(function (x) {
+        return '<div class="semana larga"><span>' + x[0] + '</span><i class="' + (x[1] < 0 ? 'neg' : '') + '" style="width:' + Math.max(2, Math.abs(x[1]) / maior * 100).toFixed(0) + '%"></i><b>' + br(x[1], 2) + '</b></div>'; }).join('') + '</section>';
+    }
+    tela.innerHTML = cabeca(passos('dia-passo', diaCurto(diaVisto), i > 0, i < l.length - 1, 'Dia'), f, 'dia') + '<main class="duas">' + faixaExemplo() + divisao(r, 'do dia') +
+      '<div style="display:grid;gap:28px">' + numeros(r) + compara + '<section><a class="botao" href="#dia" data-dia="' + diaVisto + '">Corrigir este dia</a>' + (pegarDia(hoje()) ? '' : '<a class="botao forte" href="#dia" data-dia="' + hoje() + '">Lançar o dia de hoje</a>') + '</section></div></main>';
+  }
+  function resultadoMes() {
     var c = dados.carro, atual = hoje().slice(0, 7);
-    if (!mesAberto) mesAberto = dados.dias.map(function (d) { return d.data.slice(0, 7); }).sort().pop() || atual;
-    var r = Conta.mes(c, dados.dias, mesAberto), v = Conta.veredito(r, c.meta), meta = br(n(c.meta), 2);
-    var titulo = { compensou: 'Compensou', abaixo: 'Abaixo da meta', prejuizo: 'Deu prejuízo', 'sem-horas': 'Sobrou ' + br(r.lucro), 'sem-dados': 'Nenhum dia lançado' }[v];
-    var frase = { compensou: 'Você ganhou ' + (r.porHora === null ? '' : br(r.porHora, 2)) + ' por hora. Sua meta é ' + meta + '.', abaixo: 'Você ganhou ' + (r.porHora === null ? '' : br(r.porHora, 2)) + ' por hora. Sua meta é ' + meta + '.',
-      prejuizo: 'Os custos passaram dos ganhos em ' + br(-r.lucro) + '.', 'sem-horas': 'Lance as horas trabalhadas para comparar com a sua meta.', 'sem-dados': 'Lance um dia para ver o resultado deste mês.' }[v];
-    var corpo = '';
-    if (v !== 'sem-dados') {
-      var partes = r.itens.map(function (i, k) { return { nome: i.nome, valor: i.valor, cor: CORES[k % CORES.length] }; });
-      if (r.lucro > 0) partes.unshift({ nome: 'Sobrou para você', valor: r.lucro, cor: '#0b3b9c', forte: true });
-      var maior = Math.max.apply(null, r.semanas.map(function (s) { return Math.abs(s.lucro); }).concat([1])), falta = Conta.faltando(c);
-      corpo = '<section><h2>' + (r.lucro > 0 ? 'Para onde foram os ' + br(r.entrou) : 'Custos do mês') + '</h2><div class="barra" aria-hidden="true">' + partes.map(function (p) { return '<div style="flex:' + p.valor.toFixed(2) + ' 1 0;background:' + p.cor + '"></div>'; }).join('') + '</div><ul class="linhas">' +
-        partes.map(function (p) { return '<li><span class="cor" style="background:' + p.cor + '"></span><span class="nome">' + (p.forte ? '<strong>' : '') + esc(p.nome) + (p.forte ? '</strong>' : '') + '</span><b>' + br(p.valor) + '</b></li>'; }).join('') + '</ul>' +
-        (falta.length ? '<p class="cartao alerta">Ainda não entraram na conta: ' + falta.join(', ') + '. O lucro real pode ser menor.</p>' : '') + '</section><div style="display:grid;gap:28px"><section class="tres">' +
-        [[r.porKm === null ? '-' : br(r.porKm, 2), 'lucro por km'], [r.custoKm === null ? '-' : br(r.custoKm, 2), 'custo por km'], [num(r.km), 'km em ' + num(r.horas, 1) + ' horas']].map(function (k) { return '<div><div class="num" style="font-size:28px">' + k[0] + '</div><p class="nota">' + k[1] + '</p></div>'; }).join('') + '</section>' +
+    if (!mesAberto) mesAberto = (datas().pop() || atual).slice(0, 7);
+    var r = Conta.mes(c, dados.dias, mesAberto), f = frases(r, 'deste mês'), corpo;
+    if (f.v !== 'sem-dados') {
+      var maior = Math.max.apply(null, r.semanas.map(function (s) { return Math.abs(s.lucro); }).concat([1]));
+      corpo = divisao(r, 'do mês') + '<div style="display:grid;gap:28px">' + numeros(r) +
         '<section><h2>Lucro por semana</h2>' + r.semanas.filter(function (s) { return s.dias; }).map(function (s) { return '<div class="semana"><span>' + s.de + ' a ' + s.ate + '</span><i class="' + (s.lucro < 0 ? 'neg' : '') + '" style="width:' + Math.max(2, Math.abs(s.lucro) / maior * 100).toFixed(0) + '%"></i><b>' + br(s.lucro) + '</b></div>'; }).join('') + '</section></div>' +
-        '<section class="inteira"><h2>Dias lançados</h2><p class="nota">' + r.dias.length + (r.dias.length === 1 ? ' dia' : ' dias') + ' no mês. Cada dia paga uma parte do seguro, do IPVA e dos outros custos fixos. Toque em um dia para corrigir.</p><ul class="linhas">' +
-        r.dias.slice().reverse().map(function (d) { return '<li><a href="#dia" data-dia="' + d.data + '"><span>' + diaCurto(d.data) + '<br><span class="nota">' + num(d.km) + ' km, entrou ' + br(d.entrou) + '</span></span><b>' + br(d.lucro) + '</b></a></li>'; }).join('') + '</ul></section>';
+        '<section class="inteira"><h2>Dias lançados</h2><p class="nota">' + r.dias.length + (r.dias.length === 1 ? ' dia' : ' dias') + ' no mês. Cada dia paga uma parte do seguro, do IPVA e das outras despesas fixas. Toque em um dia para ver se compensou.</p><ul class="linhas">' +
+        r.dias.slice().reverse().map(function (d) { return '<li><a href="#resultado" data-ver="' + d.data + '"><span>' + diaCurto(d.data) + '<br><span class="nota">' + { compensou: 'Compensou', abaixo: 'Abaixo da meta', prejuizo: 'Prejuízo', 'sem-horas': 'Sem horas lançadas' }[Conta.veredito(d, c.meta)] + ', ' + num(d.km) + ' km</span></span><b>' + br(d.lucro) + '</b></a></li>'; }).join('') + '</ul></section>';
       var dias = dados.ultimaCopia ? (new Date(hoje()) - new Date(dados.ultimaCopia)) / 864e5 : 99;
       if (!PREVIA && !dados.exemplo && dados.dias.length >= 5 && dias > 30) corpo += '<section class="inteira cartao"><strong>Guarde uma cópia dos seus dados.</strong><p>Eles ficam só neste aparelho e somem se o navegador for limpo.</p><button type="button" data-acao="exportar">Exportar cópia</button></section>';
     } else corpo = '<section><a class="botao forte" href="#dia" data-dia="' + (mesAberto === atual ? hoje() : mesAberto + '-01') + '">Lançar um dia</a></section>';
-    tela.innerHTML = topo('Resultado', '<div class="lado" style="justify-content:flex-start"><button type="button" data-acao="mes" data-q="-1" aria-label="Mês anterior">‹</button><strong>' + mesLongo(mesAberto) + '</strong><button type="button" data-acao="mes" data-q="1" aria-label="Próximo mês"' + (mesAberto >= atual ? ' disabled' : '') + '>›</button></div>' +
-      '<div><div class="num" style="font-size:46px">' + titulo + '</div><p style="margin-top:6px;font-size:17px">' + frase + '</p></div>') + '<main class="duas">' + faixaExemplo() + corpo + '</main>';
+    tela.innerHTML = cabeca(passos('mes', mesLongo(mesAberto), true, mesAberto < atual, 'Mês'), f, 'mes') + '<main class="duas">' + faixaExemplo() + corpo + '</main>';
   }
 
   // ---------- Categorias ----------
@@ -347,7 +445,7 @@
     arq.text().then(function (t) {
       var novo; try { novo = limpar(JSON.parse(t)); } catch (e) { novo = null; }
       if (!novo) return avisar('Este arquivo não é uma cópia do app.');
-      function trocar() { dados = novo; if (salvar()) { guardarRascunho(null); dataAberta = mesAberto = null; avisar('Cópia importada: ' + novo.dias.length + ' dias.'); location.hash = '#carro'; rota(); } }
+      function trocar() { dados = novo; if (salvar()) { guardarRascunho(null); dataAberta = mesAberto = diaVisto = modo = null; avisar('Cópia importada: ' + novo.dias.length + ' dias.'); location.hash = '#carro'; rota(); } }
       if (dados.carro || dados.dias.length) perguntar('Importar vai trocar os dados deste aparelho (' + dados.dias.length + ' dias) pelos da cópia (' + novo.dias.length + ' dias).', 'Trocar', trocar); else trocar();
     }).catch(function () { avisar('Não foi possível ler o arquivo.'); });
   }
@@ -357,22 +455,23 @@
     var d = vazio(), km = 41200, h = new Date();
     d.exemplo = true;
     d.carro = { tipo: 'cars', marca: 'GM - Chevrolet', modelo: 'ONIX HATCH 1.0 12V Flex 5p Mec.', ano: '2023', preco: '64138', mes: 'dezembro de 2026', anoComparado: '2022', precoComparado: '61185', fabricacao: '2022', cidade: 'São Paulo', modeloRegra: '',
-      consumo: '12', precoLitro: '6,20', kmMes: '4.000', diasMes: '22', meta: '20', manutencaoAno: '5.760', perdaAno: '2.953', seguroAno: '2.640', ipvaAno: '2.760', parcelaMes: '', extras: [] };
+      consumo: '12', precoLitro: '6,20', kmMes: '4.000', diasMes: '22', meta: '20', custos: { manutencao: { valor: '480', per: 'mes' }, seguro: { valor: '220', per: 'mes' }, ipva: { valor: '2.760', per: 'ano' }, perda: { valor: '2.953', per: 'ano' }, parcela: { valor: '', per: 'mes' } }, extras: [] };
     for (var i = 45; i >= 0; i--) {
       var x = new Date(h.getFullYear(), h.getMonth(), h.getDate() - i, 12), s = x.getDay();
       if (s === 0 || s === 3) continue;
       var rod = 160 + (i * 37) % 55, horas = 8 + (i % 3), ganho = Math.round(rod * (1.78 + (i % 5) * .08)), y = { data: iso(x), uber: String(Math.round(ganho * .8)), outros: String(Math.round(ganho * .2)), passeUber: '19', passe99: '', km1: String(km), km2: String(km + rod), horas: String(horas), litros: '', pago: '' };
       if (d.dias.length % 2 === 1) { var l = Math.round(((km + rod - (exemplo.km || km)) / 12.1) * 10) / 10 || 30; y.litros = String(l).replace('.', ','); y.pago = (l * 6.2).toFixed(2).replace('.', ','); exemplo.km = km + rod; }
+      if (s === 6) y.gastos = [{ tipo: 'Lavagem', valor: '40' }];
       km += rod; d.dias.push(y);
     }
-    exemplo.km = 0; dados = limpar(d);
+    exemplo.km = 0; dados = limpar(d); diaVisto = mesAberto = modo = null;
     if (salvar()) location.hash = '#resultado';
   }
 
   // ---------- Eventos ----------
   var acoes = {
     exemplo: exemplo,
-    'limpar-exemplo': function () { dados = vazio(); salvar(); guardarRascunho(null); dataAberta = mesAberto = null; location.hash = '#carro'; rota(); },
+    'limpar-exemplo': function () { dados = vazio(); salvar(); guardarRascunho(null); dataAberta = mesAberto = diaVisto = modo = null; location.hash = '#carro'; rota(); },
     exportar: exportar,
     importar: function () { document.getElementById('arquivo').click(); },
     instalar: function () { if (convite) { convite.prompt(); convite = null; } },
@@ -380,22 +479,28 @@
     fipe: telaEscolher,
     usar: function () {
       var v = picker.valor;
-      usarCarro({ tipo: picker.tipo, marca: v.marca, modelo: v.modelo, ano: v.ano === 32000 ? 'zero km' : String(v.ano), preco: String(v.preco), mes: v.mes, perdaAno: v.perdaAno ? num(v.perdaAno) : '',
+      usarCarro({ tipo: picker.tipo, marca: v.marca, modelo: v.modelo, ano: v.ano === 32000 ? 'zero km' : String(v.ano), preco: String(v.preco), mes: v.mes, perda: v.perdaAno ? num(v.perdaAno) : '',
         anoComparado: v.comparado ? String(v.comparado.ano) : '', precoComparado: v.comparado ? String(v.comparado.preco) : '' });
     },
     'mais-custo': function () { maisCusto({ nome: '', valor: '' }).querySelector('input').focus(); },
+    'mais-gasto': function () { maisGasto({ tipo: 'Lavagem', valor: '' }).querySelector('input').focus(); },
+    'tirar-gasto': function (b) { b.closest('.gasto').remove(); contaDia(); guardarRascunho(lerDia()); },
+    modo: function (b) { modo = b.dataset.m; if (modo === 'mes' && diaVisto) mesAberto = diaVisto.slice(0, 7); telaResultado(); tela.querySelector('[aria-pressed=true]').focus(); },
+    'dia-passo': function (b) { var l = datas(); diaVisto = l[l.indexOf(diaVisto) + Number(b.dataset.q)]; telaResultado(); },
     mes: function (b) { mesAberto = mudarMes(mesAberto, Number(b.dataset.q)); telaResultado(); },
     'apagar-dia': function () {
       var d = pegarDia(dataAberta);
       dados.dias = dados.dias.filter(function (x) { return x !== d; });
       if (!salvar()) return;
-      guardarRascunho(null); mesAberto = d.data.slice(0, 7); dataAberta = null; location.hash = '#resultado';
+      guardarRascunho(null); mesAberto = d.data.slice(0, 7); diaVisto = null; modo = 'mes'; dataAberta = null; location.hash = '#resultado';
       avisar('Dia apagado.', 'Desfazer', function () { if (!pegarDia(d.data)) dados.dias.push(d); salvar(); rota(); });
     }
   };
   document.addEventListener('click', function (e) {
     var b = e.target.closest('[data-acao]'), d = e.target.closest('[data-dia]');
+    var ver = e.target.closest('[data-ver]');
     if (d) { dataAberta = d.dataset.dia; }
+    if (ver) { e.preventDefault(); diaVisto = ver.dataset.ver; modo = 'dia'; telaResultado(); window.scrollTo(0, 0); }
     if (b && !b.disabled) acoes[b.dataset.acao](b);
   });
   document.addEventListener('submit', function (e) {
@@ -408,13 +513,19 @@
       if (!m) { f.querySelector('.erro').textContent = 'Informe o modelo.'; return; }
       if (a && !/^(19|20)\d\d$/.test(a)) { f.querySelector('.erro').textContent = 'O ano precisa ter quatro números.'; return; }
       var pv = n(f.elements['m-preco'].value);
-      usarCarro({ tipo: picker.tipo, marca: '', modelo: m, ano: a, preco: pv ? String(pv) : '', mes: pv ? 'valor digitado' : '', perdaAno: f.elements['m-perda'].value.trim() });
+      usarCarro({ tipo: picker.tipo, marca: '', modelo: m, ano: a, preco: pv ? String(pv) : '', mes: pv ? 'valor digitado' : '', perda: f.elements['m-perda'].value.trim() });
     }
   });
   document.addEventListener('input', function (e) {
     var erro = e.target.form && e.target.form.querySelector('.erro');
     if (erro) erro.textContent = '';
     if (e.target.closest('[data-form=dia]') && e.target.id !== 'data') { contaDia(); guardarRascunho(lerDia()); }
+    var campoCusto = e.target.closest('[data-form=custos] .campo, [data-form=custos] label');
+    if (campoCusto) {
+      var tag = campoCusto.querySelector('.etiqueta'), ig = campoCusto.querySelector('[data-igual]');
+      if (tag) tag.remove();
+      if (ig) ig.textContent = igual({ valor: campoCusto.querySelector('input').value, per: campoCusto.querySelector('select').value });
+    }
     if (e.target.id === 'p-filtro') { picker.filtro = e.target.value; desenharPicker(); }
   });
   document.addEventListener('change', function (e) {

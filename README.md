@@ -22,6 +22,10 @@ node --test testes/testes.js
 ## Como a conta é feita
 
 - **Combustível:** km do dia ÷ consumo × preço do litro. O consumo vem dos abastecimentos quando há três ou mais; antes disso, é o que o motorista informou.
+- **Mês ou ano:** cada despesa guarda o valor e o período escolhido pelo motorista; o cálculo converte.
+- **Estimativas:** consumo, km por mês, manutenção, seguro e IPVA de carros começam com um valor aproximado (`estimativas` em `js/conta.js`), marcado na tela até o motorista trocar.
+- **Gastos do dia:** lavagem, alimentação, pedágio e outros entram inteiros no dia em que são lançados e somam no mês.
+- **Oficina:** o gasto lançado como manutenção sai da reserva por km e não pesa inteiro no dia. Se a reserva for zero, pesa no dia.
 - **Manutenção e perda de valor:** valor por ano ÷ km por ano × km do dia.
 - **Perda de valor:** diferença entre o preço FIPE do carro e o do mesmo modelo um ano mais velho. É uma estimativa, e o motorista pode mudar.
 - **Seguro, IPVA e outros custos fixos:** valor do mês ÷ dias de trabalho no mês.

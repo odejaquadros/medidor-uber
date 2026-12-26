@@ -2,7 +2,7 @@
 const test = require('node:test'), assert = require('node:assert');
 const C = require('../js/conta.js'), K = require('../js/categorias.js'), F = require('../js/fipe.js');
 const perto = (a, b, e = 0.01) => assert.ok(Math.abs(a - b) < e, a + ' != ' + b);
-const carro = { consumo: '12', precoLitro: '6,20', kmMes: '4.000', diasMes: '22', manutencaoAno: '5.760', perdaAno: 2953, seguroAno: '2.640', ipvaAno: '2.760', parcelaMes: '' };
+const carro = { consumo: '12', precoLitro: '6,20', kmMes: '4.000', diasMes: '22', custos: { manutencao: { valor: '480', per: 'mes' }, perda: { valor: 2953, per: 'ano' }, seguro: { valor: '2.640', per: 'ano' }, ipva: { valor: '230', per: 'mes' }, parcela: { valor: '', per: 'mes' } } };
 const d17 = { data: '2026-12-17', uber: '282', outros: '70', passeUber: '19', passe99: '', km1: '48.212', km2: '48.398', horas: '9', litros: '30', pago: '186' };
 
 test('lê números escritos à brasileira', () => {
@@ -22,6 +22,17 @@ test('lucro mais custo é igual ao que entrou, no mês e nas semanas', () => {
 });
 test('com menos dias que o previsto, só uma parte do custo fixo entra', () => {
   perto(C.mes(carro, [d17], '2026-12').itens.find(i => i.nome === 'Seguro').valor, 10);
+});
+test('gasto do dia entra inteiro; oficina sai da reserva', () => {
+  const g = { ...d17, gastos: [{ tipo: 'Lavagem', valor: '40' }, { tipo: 'Lavagem', valor: '10' }, { tipo: 'Manutenção', valor: '1.800' }] };
+  const r = C.dia(carro, [g], g); perto(r.lucro, 132.68); perto(r.itens.find(i => i.nome === 'Lavagem').valor, 50);
+  const o = C.oficina(carro, [g]); perto(o.reservado, 22.32); assert.equal(o.gasto, 1800);
+  const sem = { ...carro, custos: { ...carro.custos, manutencao: { valor: '', per: 'mes' } } };
+  perto(C.dia(sem, [g], g).itens.find(i => i.nome === 'Manutenção').valor, 1800);
+});
+test('estimativas são avisadas até serem trocadas', () => {
+  const e = C.estimativas('cars', 64138); assert.equal(e.custos.ipva.valor, '1924');
+  assert.deepEqual(C.estimados({ est: { consumo: true }, custos: { seguro: { valor: '300', per: 'mes', est: true }, ipva: { valor: '1', per: 'ano' } } }, []), ['consumo', 'seguro']);
 });
 test('dia só de abastecimento não paga custo fixo', () => {
   assert.equal(C.dia(carro, [], { data: '2026-12-01', litros: '30', pago: '180' }).custo, 0);
